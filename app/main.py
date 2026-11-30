@@ -62,6 +62,28 @@ class Api:
             f.write(base64.b64decode(b64.split(",")[-1]))
         return self.load(slot, p, opts)
 
+    def clip_read(self):
+        """รูปหรือไฟล์ที่คัดลอกไว้ในคลิปบอร์ด -> path (รูปบันทึกเป็น PNG ชั่วคราว)"""
+        import time as _time
+        try:
+            from PIL import ImageGrab
+            c = ImageGrab.grabclipboard()
+        except Exception as e:
+            return {"ok": False, "error": "อ่านคลิปบอร์ดไม่ได้: %s" % e}
+        if isinstance(c, list):
+            ok = (".pdf", ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".xlsx", ".xlsm", ".csv")
+            for f in c:
+                if isinstance(f, str) and f.lower().endswith(ok) and os.path.isfile(f):
+                    return {"ok": True, "path": f}
+            return {"ok": False, "error": "ไฟล์ที่คัดลอกไว้ไม่ใช่ PDF / รูปภาพ / Excel"}
+        if c is None:
+            return {"ok": False, "error": ""}
+        d = os.path.join(tempfile.gettempdir(), "2nk_inci_drop")
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, "clipboard-%s.png" % _time.strftime("%H%M%S"))
+        c.convert("RGB").save(p)
+        return {"ok": True, "path": p}
+
     def clear(self, slot):
         self._seq[slot] = self._seq.get(slot, 0) + 1   # งานอ่านไฟล์ที่ค้างอยู่จะถูกทิ้ง
         self._docs.pop(slot, None)
