@@ -33,7 +33,7 @@ CJK = [
 ]
 _cjk_role = {w: r for r, ws in CJK for w in ws}
 _cjk_alt = "|".join(sorted((re.escape(w) for w in _cjk_role), key=len, reverse=True))
-BUL = r"^[\s\-–—•·*■●◆◇▶▷※\[\(【《「]*"
+BUL = r"^[\s\-–—•·*■●◆◇▶▷※\[\(【《「]*(?:\d{1,2}[.)]\s*)?"
 CJK_RE = re.compile(BUL + r"(?P<lab>" + _cjk_alt + r")\s*(?:名称|名|명)?\s*[\]\)】》」]*\s*(?P<sep>[:：/／|]|\s|$)\s*(?P<val>.*)$")
 LATIN_RE = [(r, re.compile(BUL + r"(?P<lab>" + p + r")\s*[\]\)】]*\s*(?P<sep>[:：]|$)\s*(?P<val>.*)$", re.I)) for r, p in LATIN]
 BY_RE = re.compile(r"\bby$", re.I)
@@ -223,6 +223,12 @@ def extract_makers(doc):
                 i += 1
                 continue
         name = _clean(val)
+        # ชื่อกับที่อยู่อยู่บรรทัดเดียวกัน: "VICREA CO., LTD. 3-6-7 Kita-Aoyama, Minato-ku, Tokyo, Japan"
+        inline_addr = ""
+        msp = re.match(r"^(.{3,80}?\b(?:co\.?,?\s*ltd|ltd|inc|corp|corporation|limited|llc)\b\.?)[\s,]+(\d.{7,})$", name, re.I)
+        if msp and _addr_like(msp.group(2)):
+            name, inline_addr = _clean(msp.group(1)), _clean(msp.group(2))
+            name = re.sub(r"\.{2,}$", ".", name)
         latin_lab = bool(re.match(BUL + r"[A-Za-z]", L[i]["text"]))
         if (not re.search(r"[^\W\d_]{2}", name) or len(name) > 140 or len(name.split()) > 16
                 or (latin_lab and role in ("applicant", "factory") and not COMPANY_HINT.search(name) and len(name.split()) > 6)
@@ -232,6 +238,8 @@ def extract_makers(doc):
         mk = {"role": role, "role_th": ROLE_TH[role], "name": name, "name_en": "", "address": "", "marks": marks,
               "addr_marks": [], "label": _clean(L[i]["text"])[:40] if not lab[1] else _clean(L[i]["text"].replace(val, ""))[:40]}
         addr_lines = 0
+        if inline_addr:
+            mk["address"], mk["addr_marks"], addr_lines = inline_addr, list(marks), 1
         k = j
         while k < len(L) and k < j + 6:
             t = L[k]["text"]
@@ -299,7 +307,7 @@ def extract_makers(doc):
         if len(t) > 40 or _label(l["text"]) or STOP_RE.match(l["text"]) or _addr_like(t):
             continue
         if not (re.match(r"^.{0,22}(?:株式会社|有限会社|合同会社|有限公司|股份有限公司|주식회사|\(주\)|㈜|㈱).{0,22}$", t)
-                or (_is_latin(t) and re.search(r"(?:co\.?,?\s*ltd|ltd|inc|corp|corporation|limited)\.?$", t, re.I))):
+                or (_is_latin(t) and re.search(r"b(?:co\.?,?\s*ltd|ltd|inc|corp|corporation|limited)\.?$", t, re.I))):
             continue
         mk = {"role": "company", "role_th": ROLE_TH["company"], "name": t, "name_en": "", "address": "", "marks": list(l["marks"]),
               "addr_marks": [], "label": ""}

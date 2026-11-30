@@ -27,5 +27,9 @@ rd = os.path.join(os.path.dirname(dst), "rapid")
 os.makedirs(os.path.join(rd, "nets"), exist_ok=True)
 shutil.copy2(os.path.join(pkg, "config.yaml"), rd)
 shutil.copy2(os.path.join(pkg, "default_models.yaml"), rd)
-shutil.copy2(os.path.join(pkg, "inference_engine", "pytorch", "networks", "arch_config.yaml"), os.path.join(rd, "nets"))
+arch = os.path.join(pkg, "inference_engine", "pytorch", "networks", "arch_config.yaml")
+if os.path.exists(arch):
+    shutil.copy2(arch, os.path.join(rd, "nets"))
+else:  # rapidocr รุ่นใหม่ไม่มีไฟล์นี้แล้ว - ใส่ไฟล์เปล่าให้คำสั่ง build ใช้ได้เหมือนเดิม
+    open(os.path.join(rd, "nets", "arch_config.yaml"), "w").close()
 print("models ok:", ", ".join(NEED))

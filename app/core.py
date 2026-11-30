@@ -5,7 +5,7 @@ import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.2.6"
+VERSION = "1.2.7"
 
 if getattr(sys, "frozen", False):
     BASE = sys._MEIPASS
@@ -643,9 +643,29 @@ def _collect_para(lines, li0, cut):
     width = l0["box"][2] - l0["box"][0]
     lh = l0["box"][3] - l0["box"][1]
     last = l0
+    crossed = False
+    # หัวข้อมีเลขข้อ ("11. Ingredients: …") → ข้อถัดไป ("12. Product Name: …") = จบรายการ
+    mnum = re.match(r"^\s*(\d{1,2})[.)]\s", l0["text"])
+    num0 = int(mnum.group(1)) if mnum else None
     for l in lines[li0 + 1:]:
+        if num0 is not None:
+            mn = re.match(r"^\s*(\d{1,2})[.)]\s+\S", l["text"])
+            if mn and num0 < int(mn.group(1)) <= num0 + 3:
+                break
+        # เลขหน้า / ท้ายกระดาษ ไม่นับเป็นเนื้อหา
+        if re.fullmatch(r"\W*(?:page|หน้า)?\s*\d{1,3}(?:\s*(?:/|of)\s*\d{1,3})?(?:\s*page)?\W*", l["text"].strip(), re.I):
+            continue
         if l.get("page") != page:
-            break
+            # รายการยาวข้ามหน้า: บรรทัดสุดท้ายของหน้ายังไม่จบรายการ (ไม่ได้ลงท้ายด้วยจุด) → อ่านต่อหน้าถัดไป
+            sofar = "".join(p["text"] for p in para).rstrip()
+            if (crossed or not isinstance(page, int) or l.get("page") != page + 1 or re.search(r"[.。．]$", sofar)
+                    or len(para) < 1):
+                break
+            crossed = True
+            page = l["page"]
+            b = l["box"]
+            last = dict(l, box=[b[0], b[1] - lh * 1.2, b[2], b[1] - lh * 0.2])   # ถือว่าต่อจากบรรทัดก่อนหน้าพอดี
+            x0 = min(x0, b[0]) if abs(b[0] - x0) <= max(width * 0.12, lh * 2.5) else b[0]
         if l.get("score", 1) < 0.85 and len(l["text"].strip()) < 12:
             continue          # เศษข้อความที่อ่านไม่ชัด (เช่นใต้เทปใส/แสงสะท้อน) ไม่ใช้กำหนดตำแหน่งบรรทัด
         b, lb = l["box"], last["box"]
