@@ -6,7 +6,8 @@ import core
 
 ROLE_TH = {"mfr": "ผู้ผลิต", "factory": "โรงงานผลิต", "dist": "ผู้จัดจำหน่าย / เจ้าของแบรนด์",
            "applicant": "บริษัทที่ระบุในเอกสาร",
-           "company": "บริษัทบนฉลาก (ไม่ได้ระบุว่าเป็นผู้ผลิตหรือผู้จัดจำหน่าย)"}
+           "company": "บริษัทบนฉลาก (ไม่ได้ระบุว่าเป็นผู้ผลิตหรือผู้จัดจำหน่าย)",
+           "letterhead": "บริษัทบนหัวกระดาษ (เจ้าของเอกสาร — มักเป็นผู้ผลิต/เจ้าของสูตร)"}
 
 # (role, คำนำหน้า) — ภาษาละติน
 LATIN = [
@@ -307,10 +308,12 @@ def extract_makers(doc):
         if len(t) > 40 or _label(l["text"]) or STOP_RE.match(l["text"]) or _addr_like(t):
             continue
         if not (re.match(r"^.{0,22}(?:株式会社|有限会社|合同会社|有限公司|股份有限公司|주식회사|\(주\)|㈜|㈱).{0,22}$", t)
-                or (_is_latin(t) and re.search(r"b(?:co\.?,?\s*ltd|ltd|inc|corp|corporation|limited)\.?$", t, re.I))):
+                or (_is_latin(t) and re.search(r"\b(?:co\.?,?\s*ltd|ltd|inc|corp|corporation|limited|llc|gmbh)\.?$", t, re.I))):
             continue
-        mk = {"role": "company", "role_th": ROLE_TH["company"], "name": t, "name_en": "", "address": "", "marks": list(l["marks"]),
-              "addr_marks": [], "label": ""}
+        # หัวกระดาษ (6 แถวบนสุดของหน้าแรก) — เช่น ใบสูตรที่โรงงานพิมพ์ชื่อ+ที่อยู่ไว้บนสุด
+        head = isinstance(l.get("row"), tuple) and l["row"][1] < 6 and l["page"] == min(x["page"] for x in L if x.get("box"))
+        mk = {"role": "company", "role_th": ROLE_TH["letterhead" if head else "company"], "name": t, "name_en": "", "address": "",
+              "marks": list(l["marks"]), "addr_marks": [], "label": ""}
         loc = set()
         _below(L, q, {q}, mk, t, 0, loc)
         if not mk["address"]:

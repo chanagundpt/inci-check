@@ -1,11 +1,11 @@
-﻿"""2NK INCI Check — แกนประมวลผล: อ่านไฟล์, OCR, ดึงรายชื่อสาร, จับคู่ฉลาก↔สูตร, ตรวจสารห้ามใช้"""
+"""2NK INCI Check — แกนประมวลผล: อ่านไฟล์, OCR, ดึงรายชื่อสาร, จับคู่ฉลาก↔สูตร, ตรวจสารห้ามใช้"""
 import base64, csv, io, json, os, re, sys, threading, time, unicodedata
 
 import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.2.10"
+VERSION = "1.2.11"
 
 if getattr(sys, "frozen", False):
     BASE = sys._MEIPASS
