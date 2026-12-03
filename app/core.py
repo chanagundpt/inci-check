@@ -5,7 +5,7 @@ import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.2.9"
+VERSION = "1.2.10"
 
 if getattr(sys, "frozen", False):
     BASE = sys._MEIPASS
@@ -909,6 +909,41 @@ def _split_items(label, fa):
     return out
 
 
+# สารที่ละเว้นไม่แสดงบนฉลากญี่ปุ่น — มาตรฐาน JCIA ประกาศเลขที่ 2018005 (31 ก.ค. 2018) ข้อ 10:
+# สารติดมากับวัตถุดิบ (carry-over / สิ่งปน / ผลพลอยได้) หรือสารช่วยการผลิตที่ไม่เหลือในสินค้า
+# ยืนยันกับเอกสารแปลมหิดล + สูตร &honey (ธ.ค. 2026) — เติมรายการเมื่อเจอกรณีจริง
+OMIT_JP = [
+    {"inci": "Phenethyl Alcohol", "jp": "フェネチルアルコール", "th": "ฟีเนทิลแอลกอฮอล์", "cas": ["60-12-8"],
+     "names": ["Phenethyl Alcohol", "Phenylethyl Alcohol", "2-Phenylethanol", "フェネチルアルコール"]},
+    {"inci": "Disodium Phosphate", "jp": "リン酸2Na", "th": "ไดโซเดียมฟอสเฟต", "cas": ["7558-79-4"],
+     "names": ["Disodium Phosphate", "リン酸2Na", "リン酸水素2Na", "リン酸水素ナトリウム", "リン酸一水素ナトリウム"]},
+    {"inci": "Potassium Phosphate", "jp": "リン酸K", "th": "โพแทสเซียมฟอสเฟต", "cas": ["7778-77-0"],
+     "names": ["Potassium Phosphate", "リン酸K", "リン酸二水素カリウム"]},
+    {"inci": "Potassium Chloride", "jp": "塩化K", "th": "โพแทสเซียมคลอไรด์", "cas": ["7447-40-7"],
+     "names": ["Potassium Chloride", "塩化K", "塩化カリウム"]},
+    {"inci": "Sodium Chloride", "jp": "塩化Na", "th": "โซเดียมคลอไรด์", "cas": ["7647-14-5"],
+     "names": ["Sodium Chloride", "塩化Na", "塩化ナトリウム"]},
+]
+OMIT_REF = "JCIA ประกาศเลขที่ 2018005 (31 ก.ค. 2018) ข้อ 10 — สารที่ไม่ต้องแสดงบนภาชนะ"
+_OMIT_IDX = None
+
+
+def omit_jp(names, cas=None):
+    """ชื่อ (หลายแบบ) / CAS ตรงกับรายการสารละเว้นบนฉลากญี่ปุ่น → dict ของรายการนั้น (ไม่ตรง = None)"""
+    global _OMIT_IDX
+    if _OMIT_IDX is None:
+        _OMIT_IDX = [(set().union(*(alt_names(n) for n in e["names"])), e) for e in OMIT_JP]
+    al = set()
+    for n in names or []:
+        if n:
+            al |= alt_names(n)
+    cs = {c.strip() for c in (cas or []) if c}
+    for keys, e in _OMIT_IDX:
+        if al & keys or cs & set(e["cas"]):
+            return {"inci": e["inci"], "jp": e["jp"], "th": e["th"], "ref": OMIT_REF}
+    return None
+
+
 def compare(label, formula):
     fa = []
     for r in formula:
@@ -940,7 +975,9 @@ def compare(label, formula):
             st = "ok" if sc >= 97 else ("near" if sc >= 80 else "check")
             results.append({"status": st, "score": sc, "f": j, "l": i, "label_text": items[i]["text"], "formula": r})
         else:
-            results.append({"status": "missing", "score": 0, "f": j, "l": None, "label_text": "", "formula": r})
+            om = omit_jp(list(r["names"]) + [r.get("inci") or "", r.get("jp") or ""], r.get("cas"))
+            results.append({"status": "omit" if om else "missing", "score": 0, "f": j, "l": None, "label_text": "",
+                            "formula": r, **({"omit": om} if om else {})})
     for i, it in enumerate(items):
         if i not in used_l:
             # ชื่อใกล้เคียงที่สุดในสูตร (ไว้แนะนำ)
@@ -957,7 +994,13 @@ def compare(label, formula):
         if b["formula"]["pct"] > a["formula"]["pct"] + 1e-9:
             b["order_warn"] = "บนฉลากอยู่หลัง %s (%.4g%%) แต่ในสูตรมีปริมาณมากกว่า (%.4g%%)" % (
                 a["label_text"], a["formula"]["pct"], b["formula"]["pct"])
-    summary = {k: sum(1 for r in results if r["status"] == k) for k in ("ok", "near", "check", "missing", "extra")}
+    for r in results:  # อยู่บนฉลากแล้วก็บอกไว้ (แสดงได้ ไม่ผิด)
+        if r["status"] != "omit" and r["formula"]:
+            fr = r["formula"]
+            om = omit_jp(list(fr["names"]) + [fr.get("inci") or "", fr.get("jp") or ""], fr.get("cas"))
+            if om:
+                r["omit"] = om
+    summary = {k: sum(1 for r in results if r["status"] == k) for k in ("ok", "near", "check", "missing", "extra", "omit")}
     summary["order"] = sum(1 for r in results if r.get("order_warn"))
     return {"results": results, "summary": summary}
 
@@ -1308,6 +1351,9 @@ def reg_check(doc, reg):
                                       "items": []})
             g["items"].append({"i": idx, "name": it["name"], "listed": ent["name"], "page": ent["page"], "rect": ent["rect"]})
         it["propellant"] = is_propellant(it, names)
+        om = omit_jp(names + [it.get("jp") or ""], it["cas"])
+        if om:
+            it["omit"] = om
         it["guide"] = reg.guideline(names)
         latin = re.sub(r"[^A-Za-z]", "", it["name"])
         it["latin"] = len(latin) >= 3 and not has_cjk(it["name"]) and not has_thai(it["name"])

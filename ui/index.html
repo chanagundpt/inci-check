@@ -112,7 +112,7 @@ table.xt td.bad{background:#FECACA}
 .row.sel{background:#14283A;box-shadow:inset 3px 0 0 var(--accent)}
 .ic{width:20px;height:20px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-top:1px}
 .ic.ok{background:var(--ok-bg);color:var(--ok)} .ic.near{background:var(--near-bg);color:var(--near)}
-.ic.check{background:var(--warn-bg);color:var(--warn)} .ic.missing,.ic.banned{background:var(--bad-bg);color:var(--bad)}
+.ic.check{background:var(--warn-bg);color:var(--warn)} .ic.omit{background:var(--info-bg);color:var(--info)} .ic.missing,.ic.banned{background:var(--bad-bg);color:var(--bad)}
 .ic.extra,.ic.restricted,.ic.word{background:var(--warn-bg);color:var(--warn)} .ic.guide{background:var(--info-bg);color:var(--info)}
 .nm{font-weight:500;word-break:break-word}
 .sub{color:var(--muted);font-size:12px;margin-top:2px;word-break:break-word}
@@ -458,7 +458,7 @@ function updCmpBtn(){paintSel();const ok=S.label&&S.formula;$('#btnCmp').disable
   $('#cmpHint').textContent=ok?`ฉลาก ${S.label.items.length} รายการ · สูตร ${S.formula.length} รายการ`:'เลือกไฟล์ฉลาก (ซ้าย) และไฟล์สูตร (ขวา)'}
 
 /* ---------------- TAB 1 compare ---------------- */
-const ST={ok:['✓','ตรงกัน','ok'],near:['≈','สะกดต่างเล็กน้อย','near'],check:['?','ควรตรวจ','warn'],missing:['✕','ไม่มีบนฉลาก','bad'],extra:['+','บนฉลากแต่ไม่มีในสูตร','warn']};
+const ST={ok:['✓','ตรงกัน','ok'],near:['≈','สะกดต่างเล็กน้อย','near'],check:['?','ควรตรวจ','warn'],missing:['✕','ไม่มีบนฉลาก','bad'],omit:['–','สารละเว้น (ฉลากญี่ปุ่น)','info'],extra:['+','บนฉลากแต่ไม่มีในสูตร','warn']};
 $('#btnCmp').onclick=doCompare;
 async function doCompare(){const r=await api.compare();if(!r.ok){toast(r.error,true);return}
   S.cmp=r;S.label.items=r.items;S.sel1=null;$('#btnExp1').disabled=false;$('#btnRep1').disabled=false;
@@ -474,12 +474,12 @@ function cmpRowHtml(x,i,sel){const st=ST[x.status],fr=x.formula;
   const sub=[];if(fr&&fr.jp&&fr.inci)sub.push(`<span class="jp">${esc(fr.jp)}</span>`);
   if(x.status!=='ok'&&x.status!=='missing'&&x.status!=='extra'&&x.label_text)sub.push('บนฉลาก: <b>'+esc(x.label_text)+'</b>');
   if(x.status==='extra'&&x.suggest)sub.push('ใกล้เคียงในสูตร: '+esc(x.suggest));
-  const tags=`<span class="tag ${st[2]}">${st[1]}${x.status==='near'||x.status==='check'?' '+Math.round(x.score)+'%':''}</span>`+(x.edited?'<span class="tag mut">แก้ข้อความแล้ว</span>':'')+(x.order_warn?'<span class="tag info">ลำดับ</span>':'');
+  const tags=`<span class="tag ${st[2]}">${st[1]}${x.status==='near'||x.status==='check'?' '+Math.round(x.score)+'%':''}</span>`+(x.edited?'<span class="tag mut">แก้ข้อความแล้ว</span>':'')+(x.order_warn?'<span class="tag info">ลำดับ</span>':'')+(x.omit&&x.status!=='omit'?'<span class="tag info">สารละเว้นบนฉลากญี่ปุ่น</span>':'');
   const meta=(x.l!=null?'ฉลาก #'+(x.l+1):'')+(fr?(x.l!=null?'<br>':'')+'สูตร #'+(fr.idx+1):'')+(fr&&fr.pct!=null?'<br>'+fmtPct(fr.pct):'');
   return `<div class="row ${sel?'sel':''}" data-i="${i}"><div class="ic ${x.status}">${x.l!=null&&S.sort1==='label'?x.l+1:st[0]}</div>
     <div><div class="nm">${esc(name)}</div><div class="sub">${sub.join(' · ')}</div>${tags}</div><div class="meta">${meta}</div></div>`}
 function renderCmp(){const r=S.cmp;if(!r)return;const s=r.summary;S.sort1=S.sort1||'label';
-  const chips=[['all','ทั้งหมด',r.results.length,''],['ok','ตรงกัน',s.ok,'ok'],['near','สะกดต่าง',s.near+s.check,'near'],['missing','ไม่มีบนฉลาก',s.missing,'bad'],['extra','อ่านไม่ได้/ไม่มีในสูตร',s.extra,'warn'],['order','ลำดับ',s.order,'info']];
+  const chips=[['all','ทั้งหมด',r.results.length,''],['ok','ตรงกัน',s.ok,'ok'],['near','สะกดต่าง',s.near+s.check,'near'],['missing','ไม่มีบนฉลาก',s.missing,'bad'],['omit','สารละเว้น',s.omit||0,'info'],['extra','อ่านไม่ได้/ไม่มีในสูตร',s.extra,'warn'],['order','ลำดับ',s.order,'info']];
   $('#sum1').innerHTML=chips.map(([k,t,n,c])=>`<span class="chip ${c} ${S.f1===k?'on':''}" data-k="${k}">${t}<b>${n}</b></span>`).join('')+
     `<span class="sp"></span><span class="chip ${S.sort1==='label'?'on':''}" data-sort="label">เรียงตามฉลาก</span><span class="chip ${S.sort1==='prob'?'on':''}" data-sort="prob">ปัญหาก่อน</span>`;
   $$('#sum1 .chip[data-k]').forEach(c=>c.onclick=()=>{S.f1=c.dataset.k;renderCmp()});
@@ -490,7 +490,7 @@ function renderCmp(){const r=S.cmp;if(!r)return;const s=r.summary;S.sort1=S.sort
   if(S.sort1==='label'){const [lab,rest]=cmpOrder(list);
     if(lab.length)html+=`<div class="grp">ตามลำดับบนฉลาก (${lab.length})</div>`+lab.map(([x,i])=>cmpRowHtml(x,i,S.sel1===i)).join('');
     if(rest.length)html+=`<div class="grp">มีในสูตร แต่ไม่พบบนฉลาก (${rest.length})</div>`+rest.map(([x,i])=>cmpRowHtml(x,i,S.sel1===i)).join('');
-  }else{const pr={missing:0,extra:1,check:2,near:3,ok:4};
+  }else{const pr={missing:0,extra:1,check:2,near:3,omit:4,ok:5};
     list.sort((a,b)=>(pr[a[0].status]-pr[b[0].status])||((a[0].f??999)-(b[0].f??999)));
     html=list.map(([x,i])=>cmpRowHtml(x,i,S.sel1===i)).join('')}
   if(f==='all')html=mkGroupHtml(['label','formula'],true,S.q1)+mkCompareHtml()+html;
@@ -513,8 +513,9 @@ function select1(i){S.sel1=i;$$('#res1 .row').forEach(e=>e.classList.toggle('sel
     if(fr.th)h+=`<div>ชื่อไทย</div><div>${esc(fr.th)}</div>`;if(fr.inci)h+=`<div>INCI</div><div>${esc(fr.inci)}</div>`;
     if(fr.cas_text)h+=`<div>CAS</div><div>${esc(fr.cas_text)}</div>`;if(fr.func)h+=`<div>หน้าที่</div><div>${esc(fr.func)}</div>`;
     if(fr.pct!=null)h+=`<div>ปริมาณ</div><div>${fr.pct}%</div>`}
-  h+=`<div>บนฉลาก</div><div>${x.label_text?esc(x.label_text)+(x.l!=null?` (ลำดับที่ ${x.l+1})`:''):'<span style="color:var(--bad)">ไม่พบบนฉลาก</span>'}</div></div>`;
+  h+=`<div>บนฉลาก</div><div>${x.label_text?esc(x.label_text)+(x.l!=null?` (ลำดับที่ ${x.l+1})`:''):(x.status==='omit'?'<span style="color:var(--info)">ไม่พบบนฉลาก (สารละเว้น)</span>':'<span style="color:var(--bad)">ไม่พบบนฉลาก</span>')}</div></div>`;
   if(x.order_warn)h+=`<div class="tag info" style="display:block;margin:6px 0;padding:6px 8px">${esc(x.order_warn)}</div>`;
+  if(x.omit)h+=`<div class="hit guide"><span class="tag info">สารละเว้นบนฉลากญี่ปุ่น</span><div style="margin:6px 0">${x.status==='omit'?'ไม่ต้องแสดงบนฉลาก ถ้าเป็นสารที่ติดมากับวัตถุดิบ (carry-over / สิ่งปน / ผลพลอยได้) และไม่ได้ตั้งใจใส่':'อยู่ในรายการสารละเว้น — แสดงบนฉลากก็ได้ ไม่ผิด'}</div><div class="mini">${esc(x.omit.ref)}</div>${x.status==='omit'?'<div class="mini">ควรมีหนังสือยืนยันจากผู้ผลิต: มากับวัตถุดิบตัวไหน กี่ % และไม่ได้ตั้งใจใส่ — ถ้าตั้งใจใส่ (เช่น เป็นสารกันเสีย / ปรับความหนืด) ต้องแสดงบนฉลาก</div>':''}</div>`;
   if(x.status==='missing')h+=`<div class="sub">ไม่พบชื่อนี้ในรายการส่วนประกอบบนฉลาก — ถ้าเป็นสารติดมากับวัตถุดิบ (carry-over) อาจไม่ต้องแสดง แต่ควรตรวจสอบ</div>`;
   if(x.status==='extra')h+=`<div class="sub">ชื่อนี้อ่านจากฉลากแล้วไม่ตรงกับสารใดในสูตร — อาจเป็นเพราะ OCR อ่านผิด หรือฉลากมีสารที่สูตรไม่มี ดูที่ภาพฉลากแล้วแก้ข้อความได้</div>`;
   if(lm.length)h+=`<div style="margin-top:8px;display:flex;gap:14px"><a class="lk" id="zoomL">ซูมไปที่ตำแหน่งบนฉลาก</a>${x.l!=null?'<a class="lk" id="editL">✎ แก้ข้อความที่อ่านได้</a>':''}</div>`;
@@ -689,7 +690,8 @@ function renderReg(){const r=S.reg;if(!r)return;const s=r.summary;
 function maxPct(s){const m=String(s||'').match(/(\d+(?:\.\d+)?)\s*%/);return m?parseFloat(m[1]):null}
 function overInfo(it){if(it.pct==null)return null;let lim=[];for(const h of it.hits)if(h.kind==='restricted')for(const u of h.entry.uses){const m=maxPct(u.max);if(m!=null)lim.push(m)}
   if(!lim.length)return null;const mx=Math.max(...lim),mn=Math.min(...lim);return it.pct>mx?'over':it.pct>mn?'maybe':null}
-function overTag(it){const o=overInfo(it);return o==='over'?'<span class="tag bad">ปริมาณเกินกำหนด</span>':o==='maybe'?'<span class="tag warn">อาจเกินกำหนด (ขึ้นกับประเภทผลิตภัณฑ์)</span>':''}
+function overTag(it){const o=overInfo(it);return (o==='over'?'<span class="tag bad">ปริมาณเกินกำหนด</span>':o==='maybe'?'<span class="tag warn">อาจเกินกำหนด (ขึ้นกับประเภทผลิตภัณฑ์)</span>':'')+(it.omit?'<span class="tag info">สารละเว้นบนฉลากญี่ปุ่น</span>':'')}
+function omitDet(it){return it.omit?`<div class="hit guide"><span class="tag info">สารละเว้นบนฉลากญี่ปุ่น</span><div style="margin:6px 0">ถ้าเป็นสารที่ติดมากับวัตถุดิบ (carry-over / สิ่งปน / ผลพลอยได้) และไม่ได้ตั้งใจใส่ ไม่ต้องแสดงบนฉลากญี่ปุ่น — ถ้าตั้งใจใส่ต้องแสดง</div><div class="mini">${esc(it.omit.ref)}</div></div>`:''}
 function cosTag(it){const c=it._cos;if(!it.latin)return '';if(!c)return '<span class="tag mut">CosIng…</span>';
   return c.status==='exact'?'<span class="tag ok">CosIng ✓</span>':c.status==='error'?'<span class="tag mut">CosIng ออฟไลน์</span>':
     `<span class="tag near">${c.status==='differs'?'ชื่อไม่ตรง CosIng':'ไม่พบใน CosIng'}</span>`}
@@ -699,6 +701,7 @@ function select2(i){S.sel2=i;$$('#res2 .row').forEach(e=>e.classList.toggle('sel
   let h=`<h4>${esc(it.name)}</h4><div class="kv">${it.jp?`<div>ชื่อญี่ปุ่น</div><div>${esc(it.jp)}</div>`:''}${it.cas.length?`<div>CAS</div><div>${esc(it.cas.join(', '))}</div>`:''}
     ${it.pct!=null?`<div>ปริมาณในสูตร</div><div>${fmtPct(it.pct)}</div>`:''}</div><div style="margin:4px 0"><a class="lk" id="zoomR">ซูมไปที่ตำแหน่งในไฟล์</a></div>`;
   {const mc=mainConds(it);if(mc.length)h+=`<div class="det-sum"><div class="t">เงื่อนไขหลัก</div><div class="cmain" style="margin:0">${mc.map(([c,t])=>`<div class="${c}">• ${esc(t)}</div>`).join('')}</div><div class="mini" style="margin-top:6px">รายละเอียดเต็มจากประกาศอยู่ด้านล่าง</div></div>`}
+  h+=omitDet(it);
   if(!it.hits.length&&!it.guide.length)h+=`<div class="sub">ไม่พบในบัญชีวัตถุห้ามใช้ / วัตถุที่อาจใช้ ที่ตั้งค่าไว้ (หมายเหตุ: บัญชีวัตถุกันเสีย สี และสารป้องกันแสงแดด ของไทยไม่ได้อยู่ในเอกสารชุดนี้ — ดูข้อมูล EU จาก CosIng ด้านล่าง)</div>`;
   it.hits.forEach((hh,k)=>{const e=hh.entry;
     if(hh.kind==='banned')h+=`<div class="hit ${hh.conditional?'restricted':'banned'}"><span class="tag ${hh.conditional?'warn':'bad'}">วัตถุห้ามใช้${hh.conditional?'แบบมีเงื่อนไข':''} ลำดับ ${esc(e.no)}</span>${hh.conditional?'<div class="mini" style="margin-top:4px">ห้ามใช้เฉพาะเมื่อมีสิ่งเจือปนเกินที่ระบุในชื่อ — ใช้ได้ถ้าวัตถุดิบไม่เกินเกณฑ์ ควรขอ CoA / เอกสารยืนยันจากผู้ผลิตวัตถุดิบ</div>':''}${e.superseded?'<span class="tag mut">ถูกแก้ไขภายหลัง</span>':''} <span class="mini">พบโดย ${esc(hh.how)}</span>
@@ -834,9 +837,10 @@ function cmpDetailHtml(x){const fr=x.formula,st=ST[x.status];let h=`<h4>${esc(fr
   if(fr){h+=`<div>ลำดับในสูตร</div><div>${fr.idx+1}</div>`;if(fr.jp)h+=`<div>ชื่อญี่ปุ่น</div><div>${esc(fr.jp)}</div>`;if(fr.inci)h+=`<div>INCI</div><div>${esc(fr.inci)}</div>`;
     if(fr.cas_text)h+=`<div>CAS</div><div>${esc(fr.cas_text)}</div>`;if(fr.func)h+=`<div>หน้าที่</div><div>${esc(fr.func)}</div>`;if(fr.pct!=null)h+=`<div>ปริมาณ</div><div>${fr.pct}%</div>`}
   h+=`<div>บนฉลาก</div><div>${x.label_text?esc(x.label_text)+(x.l!=null?` (ลำดับที่ ${x.l+1})`:''):'<span style="color:var(--bad)">ไม่พบบนฉลาก</span>'}</div></div>`;
-  if(x.order_warn)h+=`<div class="sub">${esc(x.order_warn)}</div>`;return h}
+  if(x.order_warn)h+=`<div class="sub">${esc(x.order_warn)}</div>`;
+  if(x.omit)h+=`<div class="hit guide"><span class="tag info">สารละเว้นบนฉลากญี่ปุ่น</span><div style="margin:6px 0">${x.status==='omit'?'ไม่ต้องแสดงบนฉลาก ถ้าเป็นสารที่ติดมากับวัตถุดิบ (carry-over / สิ่งปน / ผลพลอยได้) และไม่ได้ตั้งใจใส่':'อยู่ในรายการสารละเว้น — แสดงบนฉลากก็ได้ ไม่ผิด'}</div><div class="mini">${esc(x.omit.ref)}</div>${x.status==='omit'?'<div class="mini">ควรมีหนังสือยืนยันจากผู้ผลิต: มากับวัตถุดิบตัวไหน กี่ % และไม่ได้ตั้งใจใส่ — ถ้าตั้งใจใส่ (เช่น เป็นสารกันเสีย / ปรับความหนืด) ต้องแสดงบนฉลาก</div>':''}</div>`;return h}
 function regDetailHtml(it){let h=`<h4>${esc(it.name)}</h4><span class="tag ${LV[it.level][2]}">${LV[it.level][1]}</span><div class="kv">${it.cas.length?`<div>CAS</div><div>${esc(it.cas.join(', '))}</div>`:''}${it.pct!=null?`<div>ปริมาณ</div><div>${fmtPct(it.pct)}</div>`:''}</div>`;
-  {const mc=mainConds(it);if(mc.length)h+=`<div class="det-sum"><div class="t">เงื่อนไขหลัก</div><div class="cmain" style="margin:0">${mc.map(([c,t])=>`<div class="${c}">• ${esc(t)}</div>`).join('')}</div></div>`}
+  {const mc=mainConds(it);if(mc.length)h+=`<div class="det-sum"><div class="t">เงื่อนไขหลัก</div><div class="cmain" style="margin:0">${mc.map(([c,t])=>`<div class="${c}">• ${esc(t)}</div>`).join('')}</div></div>`}h+=omitDet(it);
   it.hits.forEach(hh=>{const e=hh.entry;h+=hh.kind==='banned'?`<div class="hit banned"><span class="tag bad">วัตถุห้ามใช้ ลำดับ ${esc(e.no)}</span><div style="margin:6px 0">${esc(e.name)}</div><div class="mini">${esc(e.src)} · หน้า ${e.page}</div></div>`
     :`<div class="hit restricted"><span class="tag warn">วัตถุที่อาจใช้ ลำดับ ${esc(e.no)}</span><div style="margin:6px 0">${esc(e.chem)}</div><table class="uses"><tr><th>บริเวณที่ใช้</th><th>สูงสุด</th><th>เงื่อนไข</th></tr>${e.uses.map(u=>`<tr><td>${esc(u.area)}</td><td>${esc(u.max)}</td><td>${esc(u.cond)}</td></tr>`).join('')}</table><div class="mini">${esc(e.src)} · หน้า ${e.page}</div></div>`});
   it.guide.forEach(g=>{h+=`<div class="hit guide"><span class="tag info">หลักเกณฑ์ อย. หน้า ${g.page}</span><div style="margin:6px 0">${esc(g.line)}</div></div>`});
@@ -863,7 +867,7 @@ function buildReport(kind){const css=document.querySelector('style').textContent
     listHtml=mkReport(['label','formula'],rows)+mkCompareHtml()+(lab.length?`<div class="grp">ตามลำดับบนฉลาก (${lab.length})</div>`+lab.map(row).join(''):'')+(rest.length?`<div class="grp">มีในสูตร แต่ไม่พบบนฉลาก (${rest.length})</div>`+rest.map(row).join(''):'');S.sort1=prev;
     persist.label=[r.results.filter(x=>x.l!=null&&x.status!=='ok').flatMap(x=>r.items[x.l].marks),'prob'];
     if(V.label.view.kind!=='table')rows.__fit={label:r.items.flatMap(i=>i.marks)};
-    sumHtml=[['all','ทั้งหมด',r.results.length,''],['ok','ตรงกัน',s.ok,'ok'],['near','สะกดต่าง',s.near+s.check,'near'],['missing','ไม่มีบนฉลาก',s.missing,'bad'],['extra','อ่านไม่ได้/ไม่มีในสูตร',s.extra,'warn'],['order','ลำดับ',s.order,'info']]
+    sumHtml=[['all','ทั้งหมด',r.results.length,''],['ok','ตรงกัน',s.ok,'ok'],['near','สะกดต่าง',s.near+s.check,'near'],['missing','ไม่มีบนฉลาก',s.missing,'bad'],['omit','สารละเว้น',s.omit||0,'info'],['extra','อ่านไม่ได้/ไม่มีในสูตร',s.extra,'warn'],['order','ลำดับ',s.order,'info']]
       .map(([k,t,n,c])=>`<span class="chip ${c} ${k==='all'?'on':''}" data-k="${k}">${t}<b>${n}</b></span>`).join('');
     cols=`<div class="card" data-viewer="label">${vwHtml('ฉลาก',V.label.view)}</div><div class="card">${'<div class="sum" id="sum">'+sumHtml+'</div><div class="res" id="res">'+listHtml+'</div><div class="detail" id="det"></div>'}</div><div class="card" data-viewer="formula">${vwHtml('สูตร',V.formula.view)}</div>`;
   }else{const r=S.reg,s=r.summary;title='ผลตรวจสารห้ามใช้ อย.';views={reg:V.reg.view};sub=`ไฟล์: ${esc(V.reg.view.name)}`;
@@ -907,7 +911,7 @@ $('#btnRep1').onclick=()=>saveReport('cmp');$('#btnRep2').onclick=()=>saveReport
 function mkExport(slots){return slots.flatMap(sl=>(S.mk[sl]||[]).map(m=>({file:MK_SLOT[sl],role:m.role_th,name_en:m.name_en||m.name_tr||(m.need_tr&&m.need_tr.includes(m.name)?'':m.name),name:m.name,
   addr_en:m.addr_tr||(m.need_tr&&m.need_tr.includes(m.address)?'':m.address),addr:m.address,note:[m.tr_state==='ok'?'แปลอัตโนมัติ ('+(m.tr_by||'')+')':'',m.addr_guess?'ที่อยู่จากหัวกระดาษ โปรดตรวจ':''].filter(Boolean).join('; ')})))}
 $('#btnExp1').onclick=async()=>{const r=S.cmp;const rows=r.results.map(x=>({status:ST[x.status][1],formula_no:x.formula?x.formula.idx+1:'',inci:x.formula?x.formula.inci:'',jp:x.formula?x.formula.jp:'',
-  pct:x.formula&&x.formula.pct!=null?x.formula.pct:'',label:x.label_text,label_no:x.l!=null?x.l+1:'',score:Math.round(x.score),note:x.order_warn||x.suggest||''}));
+  pct:x.formula&&x.formula.pct!=null?x.formula.pct:'',label:x.label_text,label_no:x.l!=null?x.l+1:'',score:Math.round(x.score),note:[x.order_warn||x.suggest||'',x.omit?'สารละเว้นบนฉลากญี่ปุ่น ('+x.omit.ref+')':''].filter(Boolean).join('; ')}));
   const res=await api.export_report('cmp',{rows,makers:mkExport(['label','formula'])},V.label.view.name+' vs '+V.formula.view.name);if(res.ok)toast('บันทึกแล้ว: '+res.path)};
 $('#btnExp2').onclick=async()=>{const r=S.reg;const rows=r.items.map(it=>({level:LV[it.level][1],name:it.name,jp:it.jp,cas:it.cas.join(', '),pct:it.pct??'',
   hits:it.hits.map(h=>(h.kind==='banned'?'ห้ามใช้ ลำดับ ':'อาจใช้ ลำดับ ')+h.entry.no+' (หน้า '+h.entry.page+')').join('; '),
