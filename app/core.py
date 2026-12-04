@@ -5,7 +5,7 @@ import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.3.3"
+VERSION = "1.4.0"
 
 if getattr(sys, "frozen", False):
     BASE = sys._MEIPASS

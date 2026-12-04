@@ -38,7 +38,8 @@ main{min-height:0;position:relative}
 .page{position:absolute;inset:0;display:none;padding:10px;gap:10px}
 .page.on{display:grid}
 #p1{grid-template-columns:minmax(0,1fr) 440px minmax(0,1fr)}
-#p2{grid-template-columns:minmax(0,1fr) 520px}
+#p2{grid-template-columns:minmax(0,1fr) 440px minmax(0,1fr)}
+@media (max-width:1180px){#p2{grid-template-columns:minmax(0,1fr) 420px;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}#p2>#cReg{grid-row:1/3}}
 #p3{grid-template-columns:minmax(0,1fr) 440px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
 .card.side{overflow-y:auto;overflow-x:hidden}
@@ -50,6 +51,8 @@ main{min-height:0;position:relative}
 .drop .or{font-size:12px;color:var(--muted)}
 .drop .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .card>.hd{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);min-height:46px}
+.card>.hd{flex-wrap:wrap;row-gap:4px}
+.hd .t,.hd button{white-space:nowrap}
 .hd .t{font-weight:600}
 .hd .f{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
 .pill{font-size:11px;padding:2px 8px;border-radius:20px;background:var(--panel2);border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
@@ -131,6 +134,10 @@ table.xt td.bad{background:#FECACA}
 /* กล่องรายละเอียด: สูงคงที่ (ไม่ขยับตามความยาวข้อมูลของแต่ละสาร) เนื้อหายาวเลื่อนในกล่อง */
 .detail{border-top:1px solid var(--line2);height:44%;flex:none;overflow:auto;padding:10px 12px;background:#12151B;display:none;scrollbar-gutter:stable}
 .detail.on{display:block}
+/* รายละเอียดเป็นคอลัมน์ของตัวเอง (ไม่ซ้อนใต้รายการ) */
+.detail.dcol{display:block;height:auto;flex:1;min-height:0;border-top:0}
+.detail.dcol:not(.on)>*{display:none}
+.detail.dcol:not(.on)::before{content:'คลิกที่ชื่อสารหรือหัวข้อในรายการ\A เพื่อดูรายละเอียดที่นี่';white-space:pre-line;display:block;color:var(--muted);text-align:center;padding:48px 16px;line-height:1.7}
 .detail h4{margin:0 0 6px;font-size:14px}
 .kv{display:grid;grid-template-columns:96px 1fr;gap:3px 10px;font-size:12.5px;margin:6px 0}
 .kv div:nth-child(odd){color:var(--muted)}
@@ -234,7 +241,10 @@ footer{display:flex;align-items:center;gap:14px;padding:0 14px;font-size:11.5px;
         <div class="sum" id="sum2"></div>
         <div class="qbar"><input id="q2" placeholder="🔍 ค้นหาชื่อสาร / เลข CAS / ลำดับในประกาศ" autocomplete="off"><button class="ghost" id="q2x" title="ล้างคำค้น">✕</button></div>
         <div class="res" id="res2"><div class="empty">เลือกไฟล์ทางซ้ายเพื่อเริ่มตรวจ<br>ชี้เมาส์ที่สารเพื่อไฮไลต์ตำแหน่งในไฟล์ · คลิกเพื่อดูรายละเอียดและหน้าประกาศ</div></div>
-        <div class="detail" id="det2"></div>
+      </div>
+      <div class="card" id="cDet2">
+        <div class="hd"><span class="t">รายละเอียด</span><span class="f" id="det2T"></span></div>
+        <div class="detail dcol" id="det2"></div>
       </div>
     </section>
     <!-- ===== TAB 3 ===== -->
@@ -907,14 +917,15 @@ function buildReport(kind){const css=document.querySelector('style').textContent
       return `<div class="row" data-s="words" data-i="${i}"><div class="ic word">!</div><div><div class="nm">“${esc(w.found)}”</div><div class="sub">${esc(w.line)}</div></div><div class="meta">ลำดับ ${w.word.no}</div></div>`}).join('');
     sumHtml=[['all','ทั้งหมด',r.items.length,''],['banned','ห้ามใช้',s.banned,'bad'],['restricted','มีเงื่อนไข',s.restricted,'warn'],['conds','เงื่อนไขจดแจ้ง',cards.length,'warn'],['words','คำห้ามใช้',s.words,'warn'],['guide','หลักเกณฑ์',s.guide,'info'],['ok','ผ่าน',s.ok,'ok']]
       .map(([k,t,n,c])=>`<span class="chip ${c} ${k==='all'?'on':''}" data-k="${k}">${t}<b>${n}</b></span>`).join('');
-    cols=`<div class="card" data-viewer="reg">${vwHtml('ไฟล์ที่ตรวจ',V.reg.view)}</div><div class="card"><div class="sum" id="sum">${sumHtml}</div><div class="res" id="res">${listHtml}</div><div class="detail" id="det"></div></div>`}
+    cols=`<div class="card" data-viewer="reg">${vwHtml('ไฟล์ที่ตรวจ',V.reg.view)}</div><div class="card"><div class="sum" id="sum">${sumHtml}</div><div class="res" id="res">${listHtml}</div></div><div class="card"><div class="hd"><span class="t">รายละเอียด</span></div><div class="detail dcol" id="det"></div></div>`}
   const data=JSON.stringify({views,rows,persist}).replace(/</g,'\\u003c');
-  const grid=kind==='cmp'?'minmax(0,1fr) 440px minmax(0,1fr)':'minmax(0,1fr) 520px';
+  const grid='minmax(0,1fr) 440px minmax(0,1fr)',tri=kind==='cmp'?'':' tri';
   return `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — ${esc(kind==='cmp'?V.label.view.name:V.reg.view.name)}</title><style>${css}
 .rp{display:grid;grid-template-columns:${grid};gap:10px;padding:10px;height:calc(100vh - 64px)}header .meta2{color:var(--muted);font-size:12px;margin-left:12px}
-@media (max-width:900px){.rp{grid-template-columns:1fr;height:auto}.rp .card{height:70vh}}</style></head><body>
+@media (max-width:1180px){.rp.tri{grid-template-columns:minmax(0,1fr) 420px;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.rp.tri>:first-child{grid-row:1/3}}
+@media (max-width:900px){.rp,.rp.tri{grid-template-columns:1fr;grid-template-rows:none;height:auto}.rp.tri>:first-child{grid-row:auto}.rp .card{height:70vh}}</style></head><body>
 <header style="height:54px"><div class="logo">2NK <b>INCI Check</b></div><div><div style="font-weight:600">${title}</div><div class="meta2" style="margin:0">${sub} · ${esc(now)}</div></div><div class="sp"></div><span class="mini">ชี้ที่รายการเพื่อดูตำแหน่ง · Ctrl+ลูกกลิ้ง = ซูม</span></header>
-<div class="rp">${cols}</div>
+<div class="rp${tri}">${cols}</div>
 <script>const D=${data};<\/script><script>const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 ${Viewer.toString()}
 ${REPORT_JS}
