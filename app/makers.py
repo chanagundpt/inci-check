@@ -348,7 +348,7 @@ class Translator:
     def _get(self, url, timeout=15):
         import urllib.request
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (INCI checker)"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout, context=core.ssl_ctx()) as r:
             return json.loads(r.read())
 
     def _mymemory(self, text, sl):

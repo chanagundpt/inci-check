@@ -5,7 +5,25 @@ import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.4.1"
+VERSION = "1.4.2"
+
+_SSL = None
+
+
+def ssl_ctx():
+    """ใบรับรอง HTTPS: ของ Windows + ชุดของ certifi (ตัว .exe ไม่มีชุดของ Python ติดมา)"""
+    global _SSL
+    if _SSL is None:
+        import ssl
+        ctx = ssl.create_default_context()
+        try:
+            import certifi
+            ctx.load_verify_locations(certifi.where())
+        except Exception:
+            pass
+        _SSL = ctx
+    return _SSL
+
 
 if getattr(sys, "frozen", False):
     BASE = sys._MEIPASS
@@ -1265,7 +1283,7 @@ class CosIng:
     def _http(self, url, data=None, headers=None, timeout=25):
         import urllib.request
         req = urllib.request.Request(url, data=data, headers=dict({"User-Agent": "Mozilla/5.0 (INCI checker)"}, **(headers or {})))
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx()) as r:
             return r.read()
 
     def _config(self):

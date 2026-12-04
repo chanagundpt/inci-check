@@ -1,7 +1,7 @@
 """อัปเดตตัวเอง: อ่าน latest.json จาก GitHub → ดาวน์โหลดโปรแกรม/ฐานข้อมูลใหม่"""
 import json, os, subprocess, sys, tempfile, urllib.request
 
-from core import USER_DIR, VERSION
+from core import USER_DIR, VERSION, ssl_ctx
 
 REPO = "chanagundpt/inci-check"
 LATEST_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
@@ -17,7 +17,7 @@ def vtuple(v):
 
 def fetch(url, timeout=20):
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx()) as r:
         return r.read()
 
 
@@ -33,7 +33,7 @@ def check(db_version):
 
 def download(url, dest, progress=None):
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=60, context=ssl_ctx()) as r:
         total = int(r.headers.get("Content-Length") or 0)
         done = 0
         tmp = dest + ".part"

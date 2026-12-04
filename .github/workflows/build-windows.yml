@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install packages
-        run: python -m pip install pymupdf pywebview pyinstaller rapidfuzz openpyxl rapidocr onnxruntime pillow
+        run: python -m pip install certifi pymupdf pywebview pyinstaller rapidfuzz openpyxl rapidocr onnxruntime pillow
       - name: Build exe
         shell: cmd
         run: call build-exe.bat python

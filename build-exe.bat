@@ -14,7 +14,7 @@ set BUILD=%TEMP%\2nkInciBuild
   --add-data "%BUILD%\rapid\config.yaml;rapidocr" --add-data "%BUILD%\rapid\default_models.yaml;rapidocr" ^
   --add-data "%BUILD%\rapid\nets\arch_config.yaml;rapidocr\inference_engine\pytorch\networks" ^
   --add-data "%BUILD%\models;rapidocr\models" --collect-submodules rapidocr ^
-  --hidden-import openpyxl --exclude-module matplotlib --exclude-module tkinter ^
+  --hidden-import openpyxl --hidden-import certifi --collect-data certifi --exclude-module matplotlib --exclude-module tkinter ^
   --workpath "%BUILD%\work" --distpath "%BUILD%\dist" --specpath "%BUILD%" app\main.py || exit /b 1
 if not exist dist mkdir dist
 copy /y "%BUILD%\dist\2NK INCI Check.exe" dist\ || exit /b 1
