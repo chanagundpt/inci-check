@@ -124,7 +124,8 @@ table.xt td.bad{background:#FECACA}
 .tag.near{background:var(--near-bg);color:var(--near)} .tag.mut{background:var(--panel2);color:var(--muted)}
 .grp{padding:8px 10px 6px;font-size:12px;color:var(--muted);background:#12151B;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1;font-weight:600}
 .empty{color:var(--muted);padding:30px 18px;text-align:center;line-height:1.7}
-.detail{border-top:1px solid var(--line);max-height:46%;overflow:auto;padding:10px 12px;background:#12151B;display:none}
+/* กล่องรายละเอียด: สูงคงที่ (ไม่ขยับตามความยาวข้อมูลของแต่ละสาร) เนื้อหายาวเลื่อนในกล่อง */
+.detail{border-top:1px solid var(--line2);height:44%;flex:none;overflow:auto;padding:10px 12px;background:#12151B;display:none;scrollbar-gutter:stable}
 .detail.on{display:block}
 .detail h4{margin:0 0 6px;font-size:14px}
 .kv{display:grid;grid-template-columns:96px 1fr;gap:3px 10px;font-size:12.5px;margin:6px 0}
@@ -602,6 +603,8 @@ function mainConds(it){const out=[],seen=new Set(),add=(cls,t)=>{const k=t.repla
   return out}
 function mainCondHtml(it,max=5){const m=mainConds(it);if(!m.length)return '';
   return '<div class="cmain">'+m.slice(0,max).map(([c,t])=>`<div class="${c}">• ${esc(t)}</div>`).join('')+(m.length>max?`<div class="ok2">• … อีก ${m.length-max} ข้อ (กดดูรายละเอียด)</div>`:'')+'</div>'}
+// เปิดดูสารตัวใหม่ → กล่องรายละเอียดกลับไปบนสุดเสมอ (กล่องสูงคงที่ เนื้อหาเลื่อนข้างใน)
+document.addEventListener('DOMContentLoaded',()=>$$('.detail').forEach(d=>new MutationObserver(()=>{d.scrollTop=0}).observe(d,{childList:true})));
 function togglePanel(det,key,cur){if(cur===key&&$(det).classList.contains('on')){$(det).classList.remove('on');$(det).innerHTML='';return true}return false}
 function condTags(it){return (it.propellant?'<span class="tag warn">ก๊าซขับดัน</span>':'')+(it.conds||[]).map(k=>`<span class="tag ${k==='purpose'||k==='amount'?'info':'warn'}">${esc(COND[k]?COND[k][1]:k)}</span>`).join('')}
 function banTag(hh){return hh.conditional?`<span class="tag warn">ห้ามใช้ถ้ามีสิ่งเจือปน ลำดับ ${hh.entry.no}</span>`:`<span class="tag bad">ห้ามใช้ ลำดับ ${hh.entry.no}${hh.entry.superseded?' (ฉบับเดิม)':''}</span>`}

@@ -30,6 +30,8 @@ def garbled(s):
 
 def strip_garble(s):
     """ตัดข้อความไทยที่ฟอนต์เพี้ยน (อ่านไม่ได้) ออก"""
+    if sum(s.count(c) for c in GARBLE) < 2:   # ตัวเดียว = อักษรจริงในชื่อเคมี (เช่น ß ใน 17ß-) ไม่ใช่ฟอนต์เพี้ยน
+        return s
     toks = s.split(" ")
     for i, t in enumerate(toks):
         if any(c in t for c in GARBLE):
@@ -38,9 +40,155 @@ def strip_garble(s):
     return s
 
 
+# ---- หน้าที่ฟอนต์ไทยไม่มีตารางแปลงตัวอักษร (ข้อความที่ดึงได้เป็น "(ล>!.?èฑ์") ----
+# รหัสรูปตัวอักษร (glyph id) ของฟอนต์ TH Sarabun เหมือนกันทุกหน้า → เรียนรู้ glyph id → ตัวอักษร จากหน้าที่อ่านได้
+# แล้วใช้ถอดหน้าที่อ่านไม่ได้ (แม่นยำ ไม่ใช่การเดา/ OCR); glyph ที่ไม่เคยเห็น → "�"
+GID = {}
+_PCACHE = {}
+
+
+def _sarabun(font):
+    return "sarabun" in (font or "").lower()
+
+
+def learn_gids(files):
+    votes = {}
+    for fn in files:
+        d = pymupdf.open(os.path.join(REGS, fn))
+        for pg in d:
+            tr = pg.get_texttrace()
+            if any(c[0] == 0xFFFD for sp in tr for c in sp["chars"]) or garbled(pg.get_text()):
+                continue
+            for sp in tr:
+                if not _sarabun(sp["font"]):
+                    continue
+                for c in sp["chars"]:
+                    if 0x0E00 <= c[0] <= 0x0E7F:
+                        v = votes.setdefault(c[1], {})
+                        v[c[0]] = v.get(c[0], 0) + 1
+    GID.clear()
+    for g, v in votes.items():
+        if set(v) <= {0x0E32, 0x0E33}:   # รูป "า" — บางหน้าฟอนต์บอกผิดว่าเป็น "ำ"
+            v = {0x0E32: sum(v.values())}
+        u, n = max(v.items(), key=lambda x: x[1])
+        if n >= 3 and n >= 0.9 * sum(v.values()):
+            GID[g] = chr(u)
+    return GID
+
+
+def fixed_lines(pg):
+    """บรรทัดข้อความของหน้าที่ฟอนต์เพี้ยน ถอดจาก glyph id → [(bbox, text, [(ch, cx, cy)])]; หน้าปกติคืน None"""
+    key = (pg.parent.name, pg.number)
+    if key in _PCACHE:
+        return _PCACHE[key]
+    tr = pg.get_texttrace()
+    if not GID or not any(c[0] == 0xFFFD for sp in tr for c in sp["chars"]):
+        _PCACHE[key] = None
+        return None
+    segs = []
+    for sp in tr:
+        sar = _sarabun(sp["font"])
+        chars = []
+        for c in sp["chars"]:
+            u, g, org, bb = c[0], c[1], c[2], c[3]
+            if sar and g in GID:
+                ch = GID[g]
+            elif u == 0xFFFD or (sar and g >= min(GID) and u < 0x0E00 and u != 32):
+                ch = "\ufffd"
+            else:
+                ch = chr(u)
+            chars.append((ch, org[0], org[1], bb))
+        if chars:
+            segs.append(chars)
+    lines = []
+    for chars in sorted(segs, key=lambda cs: (round(cs[0][2]), cs[0][1])):
+        y = chars[0][2]
+        if lines and abs(lines[-1]["y"] - y) < 2.5:
+            lines[-1]["segs"].append(chars)
+        else:
+            lines.append({"y": y, "segs": [chars]})
+    out = []
+    for l in lines:
+        groups, last = [], None   # ช่องว่างกว้าง = คนละคอลัมน์ → แยกเป็นคนละบรรทัด (เหมือนที่ PyMuPDF แยกบล็อก)
+        for chars in sorted(l["segs"], key=lambda cs: cs[0][1]):
+            h = max(chars[0][3][3] - chars[0][3][1], 6)
+            gap = None if last is None else chars[0][1] - last
+            if gap is None or gap > h * 1.5:
+                groups.append({"txt": "", "pts": [], "boxes": []})
+            elif gap > h * 0.18 and not groups[-1]["txt"].endswith(" "):
+                groups[-1]["txt"] += " "
+                groups[-1]["pts"].append((" ", chars[0][1], l["y"]))
+            g = groups[-1]
+            for ch, x, y, bb in chars:
+                g["txt"] += ch
+                g["pts"].append((ch, (bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2))
+                g["boxes"].append(bb)
+                last = bb[2]
+        for g in groups:
+            if g["txt"].strip():
+                bs = g["boxes"]
+                out.append(((min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs)),
+                            g["txt"], g["pts"]))
+    _PCACHE[key] = out
+    return out
+
+
+def clip_text(pg, rect):
+    """ข้อความในกรอบ (เหมือน pg.get_text("text", clip=rect)) — หน้าที่ฟอนต์เพี้ยนใช้ข้อความที่ถอดจาก glyph id"""
+    fl = fixed_lines(pg)
+    if fl is None:
+        return pg.get_text("text", clip=rect)
+    x0, y0, x1, y1 = rect[0], rect[1], rect[2], rect[3]
+    out = []
+    for bb, txt, pts in fl:
+        t = "".join(ch for ch, cx, cy in pts if x0 <= cx <= x1 and y0 <= cy <= y1)
+        if t.strip():
+            out.append(t.strip())
+    return "\n".join(out)
+
+
 def clean(s):
     s = unicodedata.normalize("NFC", s.replace(" ", " ").replace("", "").replace("", ""))
+    s = s.replace("ํา", "ำ")   # นิคหิต + า → ำ
     return re.sub(r"\s+", " ", s).strip()
+
+
+def decoded_lines(pg):
+    """เหมือน page_lines แต่คืน (bbox, ข้อความที่ถอดแล้ว, ข้อความเดิมเพี้ยนไหม) — โครงบรรทัดเดิมของ PyMuPDF"""
+    lines = page_lines(pg)
+    if fixed_lines(pg) is None:
+        return [(bb, t, False) for bb, t in lines]
+    look = {}   # ตัวอักษรที่ถอดแล้ว จัดตามตำแหน่ง (จุดกำเนิด) — สระ/วรรณยุกต์อยู่จุดเดียวกับตัวถัดไป จึงเก็บเป็นคิวตามลำดับ
+    for sp in pg.get_texttrace():
+        sar = _sarabun(sp["font"])
+        for c in sp["chars"]:
+            u, g = c[0], c[1]
+            ch = GID[g] if sar and g in GID else ("�" if u == 0xFFFD else chr(u))
+            look.setdefault((int(c[2][0]), int(c[2][1])), []).append([c[2][0], c[2][1], ch, False])
+
+    def take(x, y):
+        for dx in (0, -1, 1):
+            for dy in (0, -1, 1):
+                for e in look.get((int(x) + dx, int(y) + dy), ()):
+                    if not e[3] and abs(e[0] - x) < 0.3 and abs(e[1] - y) < 0.3:
+                        e[3] = True
+                        return e[2]
+        return None
+
+    out = []
+    for b in pg.get_text("rawdict")["blocks"]:
+        for l in b.get("lines", []):
+            raw = "".join(c["c"] for s_ in l["spans"] for c in s_["chars"])
+            if not raw.strip():
+                continue
+            txt = ""
+            for s_ in l["spans"]:
+                for c in s_["chars"]:
+                    q = take(c["origin"][0], c["origin"][1])
+                    txt += c["c"] if q is None else q
+            out.append((l["bbox"], txt, garbled(raw) or "�" in raw))
+    out.sort(key=lambda x: (round(x[0][1]), x[0][0]))
+    return out
 
 
 def page_lines(pg):
@@ -63,22 +211,28 @@ def parse_banned(fn, label):
     for pi, pg in enumerate(d):
         set_page(pg)
         W = pg.rect.width
-        lines = page_lines(pg)
-        if not any(re.match(r"\s*CAS\s*Number", t) for _, t in lines):
+        lines = decoded_lines(pg)
+        if not any(re.match(r"\s*CAS\s*Number", t) for _, t, _g in lines):
             continue
-        start = min(bb[1] for bb, t in lines if re.match(r"\s*CAS\s*Number", t))
-        left = min((bb[0] for bb, t in lines if bb[1] > start + 4 and bb[0] < W * 0.22
-                    and re.match(r"^\d{1,4}\.?(\s|$)", t.strip().lstrip(QUOTES))), default=0)
-        for bb, t in lines:
+        start = min(bb[1] for bb, t, _g in lines if re.match(r"\s*CAS\s*Number", t))
+        left = min((bb[0] for bb, t, g in lines if not g and bb[1] > start + 4 and bb[0] < W * 0.22
+                    and re.match(r"^[0-9]{1,4}\.?(\s|$)", t.strip().lstrip(QUOTES))), default=0)
+        for bb, t, was_garbled in lines:
             if bb[1] <= start + 4:
                 continue
-            ts = t.strip().lstrip(QUOTES).strip()
-            if garbled(ts) or re.match(r"^×Oอ|^ข้อ\s", ts):
+            ts = clean(t).lstrip(QUOTES).strip()
+            is_no = re.match(r"^[0-9]{1,4}\.?\s", ts) and bb[0] <= left + 6
+            if re.match(r"^ข้อ\s", ts) or "�" in ts:
+                cur = None
+                continue
+            # บรรทัดไทยที่ฟอนต์เพี้ยน (ถอดแล้ว): ในช่องชื่อสารของรายการเดียวกัน = ส่วนต่อของชื่อ (เช่น "ยกเว้น …"); นอกนั้น = เนื้อความประกาศ
+            if was_garbled and not is_no and not (cur and cur["page"] == pi + 1 and left + 25 < bb[0] < W * 0.74
+                                                   and bb[1] - cur["rects"][-1][3] < 8):
                 cur = None
                 continue
             if SKIP.search(ts):
                 continue
-            m = re.match(r"^(\d{1,4})\.?\s*(.*)$", ts)
+            m = re.match(r"^([0-9]{1,4})\.?\s*(.*)$", ts)
             if m and bb[0] <= left + 6 and not m.group(2).startswith(("-", ")", "]", ",")):
                 cur = {"no": m.group(1), "name": m.group(2), "cas": "", "src": label, "file": fn,
                        "page": pi + 1, "rects": [list(bb)]}
@@ -110,7 +264,7 @@ THNUM = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
 
 
 def cell_text(pg, rect):
-    return strip_garble(clean(fix_thai(pg.get_text("text", clip=rect)))) if rect else ""
+    return strip_garble(clean(fix_thai(clip_text(pg, rect)))) if rect else ""
 
 
 def parse_restricted(fn):
@@ -119,7 +273,7 @@ def parse_restricted(fn):
     for pi, pg in enumerate(d):
         pg.remove_rotation()
         set_page(pg)
-        txt = re.sub(r"\s+", " ", fix_thai(pg.get_text().translate(THNUM)))
+        txt = re.sub(r"\s+", " ", fix_thai(" ".join(t for _, t, _g in decoded_lines(pg)).translate(THNUM)))
         m = re.search(r"\(ฉบับที่ (\d+)\)", txt)
         if m:
             amend = "ประกาศแก้ไข (ฉบับที่ %s)" % m.group(1)
@@ -130,7 +284,7 @@ def parse_restricted(fn):
                 for c in r.cells:
                     if not c:
                         continue
-                    t = clean(pg.get_text("text", clip=c))
+                    t = clean(clip_text(pg, c))
                     if len(t) > 70:
                         continue
                     key = None
@@ -165,7 +319,7 @@ def parse_restricted(fn):
                         best, bd = k, dist
                 return best
 
-            for r in body:
+            for bi, r in enumerate(body):
                 vals, raw = {}, []
                 for c in r.cells:
                     if not c:
@@ -176,7 +330,7 @@ def parse_restricted(fn):
                     k = col_of(c)
                     vals[k] = (vals.get(k, "") + " " + t).strip()
                     if k in ("chem", "inci"):
-                        raw += [clean(fix_thai(x)) for x in pg.get_text("text", clip=c).split("\n") if x.strip()]
+                        raw += [clean(fix_thai(x)) for x in clip_text(pg, c).split("\n") if x.strip()]
                 if not vals:
                     continue
                 no = vals.get("no", "").strip().strip("“”\"").rstrip(".")
@@ -195,7 +349,14 @@ def parse_restricted(fn):
                     if vals.get(k):
                         cur[k] = (cur[k] + " " + vals[k]).strip()
                 if any(vals.get(k) for k in ("area", "max", "cond")):
-                    cur["uses"].append({k: vals.get(k, "") for k in ("area", "max", "cond")})
+                    # แถวแรกของหน้าใหม่ที่ไม่มีทั้งลำดับและความเข้มข้น = แถวเดิมที่ถูกตัดข้ามหน้า → ต่อท้ายแถวก่อน
+                    if bi == 0 and not vals.get("no") and not vals.get("max") and cur["uses"] and cur["page"] != pi + 1                             and cur.get("_last_page") == pi:
+                        for k in ("area", "cond"):
+                            if vals.get(k):
+                                cur["uses"][-1][k] = (cur["uses"][-1][k] + " " + vals[k]).strip()
+                    else:
+                        cur["uses"].append({k: vals.get(k, "") for k in ("area", "max", "cond")})
+                cur["_last_page"] = pi + 1
     out = []
     for e in entries:
         if not (e["chem"] or e["inci"]):
@@ -210,6 +371,7 @@ def parse_restricted(fn):
         e["cas"] = sorted(set(CAS_RE.findall(e["cas"])))
         e["rect"] = [round(v, 1) for v in e["rect"]]
         # ชื่อที่ใช้จับคู่: แต่ละบรรทัดในช่องชื่อ + บรรทัดที่ต่อกัน (ชื่อยาวถูกตัดบรรทัด)
+        e.pop("_last_page", None)
         ls = e.pop("lines")
         names = set(ls)
         for a, b in zip(ls, ls[1:]):
@@ -352,6 +514,7 @@ def parse_conds(fn):
 
 def build():
     db = {"version": datetime.date.today().isoformat()}
+    learn_gids(["restricted-2561-amend1-9.pdf", "banned-2566-update-2568.pdf", "forbidden-words.pdf"])
     db["banned"] = parse_banned("banned-2566-update-2568.pdf", "บัญชีวัตถุห้ามใช้ พ.ศ. 2566 (ปรับปรุงถึง ม.ค. 2568)")
     last = {}
     for i, b in enumerate(db["banned"]):  # ลำดับเดิมซ้ำ = ประกาศแก้ไขภายหลังใช้แทน

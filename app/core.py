@@ -5,7 +5,7 @@ import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.2.12"
+VERSION = "1.3.0"
 
 if getattr(sys, "frozen", False):
     BASE = sys._MEIPASS
@@ -588,7 +588,7 @@ def extract_formula(doc):
                     rows.append(row)
                 break
     else:
-        cols = None
+        cols, ncol = None, None
         for pi, pg in enumerate(doc.pdf):
             if pi in doc.ocr_pages:
                 continue
@@ -602,9 +602,11 @@ def extract_formula(doc):
                 for hi, r in enumerate(trows[:3]):
                     m = _map_header([(pg.get_text("text", clip=c) if c else "", i) for i, c in enumerate(r.cells)])
                     if "inci" in m or ("jp" in m and len(m) >= 2):
-                        cols, start = m, hi + 1
+                        cols, start, ncol = m, hi + 1, tab.col_count
                         break
-                if not cols:
+                # ตารางถัดไปที่ไม่มีหัว = ตารางสูตรต่อหน้า เฉพาะเมื่อจำนวนคอลัมน์เท่าเดิม
+                # (กันตารางอื่นใน MSDS เช่น คุณสมบัติทางกายภาพ ถูกอ่านเป็นรายชื่อสาร)
+                if not cols or (start == 0 and tab.col_count != ncol):
                     continue
                 for r in trows[start:]:
                     def cell(k):

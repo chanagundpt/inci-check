@@ -8,8 +8,19 @@ import updater
 import makers
 
 
-def clean_marks(x):
-    return x
+DROP_DIR = os.path.join(tempfile.gettempdir(), "2nk_inci_drop")
+
+
+def sweep_drop(days=1):
+    """ไฟล์ที่ลากวาง/วางจากคลิปบอร์ดถูกสำเนาไว้ใน %TEMP% — ลบสำเนาที่เก่ากว่า 1 วันตอนเปิดโปรแกรม (สูตรลูกค้าไม่ค้างในเครื่อง)"""
+    import time
+    try:
+        for f in os.listdir(DROP_DIR):
+            p = os.path.join(DROP_DIR, f)
+            if os.path.isfile(p) and time.time() - os.path.getmtime(p) > days * 86400:
+                os.remove(p)
+    except OSError:
+        pass
 
 
 class Api:
@@ -55,7 +66,7 @@ class Api:
         return r[0] if r else None
 
     def load_bytes(self, slot, name, b64, opts=None):
-        d = os.path.join(tempfile.gettempdir(), "2nk_inci_drop")
+        d = DROP_DIR
         os.makedirs(d, exist_ok=True)
         p = os.path.join(d, re.sub(r'[\\/:*?"<>|]', "_", name))
         with open(p, "wb") as f:
@@ -78,7 +89,7 @@ class Api:
             return {"ok": False, "error": "ไฟล์ที่คัดลอกไว้ไม่ใช่ PDF / รูปภาพ / Excel"}
         if c is None:
             return {"ok": False, "error": ""}
-        d = os.path.join(tempfile.gettempdir(), "2nk_inci_drop")
+        d = DROP_DIR
         os.makedirs(d, exist_ok=True)
         p = os.path.join(d, "clipboard-%s.png" % _time.strftime("%H%M%S"))
         c.convert("RGB").save(p)
@@ -344,6 +355,7 @@ def main():
     if "--test-replace" in sys.argv:   # ทดสอบขั้นแทนที่ไฟล์ของการอัปเดต
         updater.start_replacer(sys.argv[sys.argv.index("--test-replace") + 1], sys.executable)
         return
+    sweep_drop()
     api = Api()
     ui = os.path.join(core.BASE, "ui", "index.html")
     win = webview.create_window("2NK INCI Check", ui, js_api=api, width=1500, height=920, min_size=(1100, 680),
