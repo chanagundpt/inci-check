@@ -5,7 +5,7 @@ import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.2.11"
+VERSION = "1.2.12"
 
 if getattr(sys, "frozen", False):
     BASE = sys._MEIPASS
@@ -420,6 +420,9 @@ def _map_header(cells):
     m = {}
     for t, i in cells:
         t = (t or "").strip()
+        # หัวตารางพิมพ์เว้นวรรคทีละตัวอักษร เช่น "I N G R E D I E N T" → "INGREDIENT"
+        if re.fullmatch(r"(?:\S\s+){3,}\S", t):
+            t = re.sub(r"\s+", "", t)
         if not t or len(t) > 60:
             continue
         for k, pat in HDR.items():
@@ -521,6 +524,40 @@ def _ocr_formula(doc):
     return out
 
 
+def _numbered_list(doc):
+    """ทางสำรอง: รายการสารที่มีแค่ ลำดับ + ชื่อสาร (ไม่มีหัวตารางที่รู้จัก) — เลขลำดับต้องเป็นชิ้นข้อความแยก เรียง 1,2,3… อย่างน้อย 8 แถว"""
+    out, want = [], 1
+    pages = sorted({l.get("page") for l in doc.lines if l.get("box")}, key=lambda x: x or 0)
+    for pi in pages:
+        frags = [l for l in doc.lines if l.get("page") == pi and l.get("box") and l["text"].strip()]
+        nums = [l for l in frags if re.fullmatch(r"\d{1,3}[.)]?", l["text"].strip())]
+        for n in sorted(nums, key=lambda l: (l["box"][1], l["box"][0])):
+            if int(re.sub(r"\D", "", n["text"])) != want:
+                continue
+            nb = n["box"]
+            h = max(nb[3] - nb[1], 4)
+            cy = (nb[1] + nb[3]) / 2
+            same = sorted((l for l in frags if l is not n and l["box"][0] >= nb[2] - 1
+                           and abs((l["box"][1] + l["box"][3]) / 2 - cy) <= h * 0.55), key=lambda l: l["box"][0])
+            if not same:
+                continue
+            name = same[0]["text"].strip()
+            if len(re.sub(r"[\W\d_]", "", name)) < 2 or len(name) > 90:
+                continue
+            rest = " ".join(l["text"] for l in same[1:])
+            pm = re.search(r"\d+(?:\.\d+)?\s*[%％]", rest)
+            out.append({"inci": "" if has_cjk(name) else name, "jp": name if has_cjk(name) else "", "th": "",
+                        "cas": CAS_RE.findall(rest), "cas_text": " ".join(CAS_RE.findall(rest)),
+                        "pct": _clean_pct(pm.group()) if pm else None, "func": "",
+                        "marks": {"jp" if has_cjk(name) else "inci": [mark(pi, same[0]["box"])]},
+                        "row_marks": [mark(pi, union([nb] + [l["box"] for l in same]))]})
+            want += 1
+    # หัวข้อเอกสารแบบมีเลขข้อ ("1 Product name:") ไม่ใช่รายการสาร
+    if len(out) < 8 or sum(1 for r in out if re.search(r"[:：]", r["inci"] + r["jp"])) > len(out) * 0.2:
+        return []
+    return out
+
+
 def extract_formula(doc):
     """คืน list ของแถวสูตร หรือ None ถ้าไม่พบตาราง"""
     rows = []
@@ -592,6 +629,8 @@ def extract_formula(doc):
                                  "row_marks": [mark(pi, r.bbox)]})
     if doc.kind != "table" and doc.ocr_pages:
         rows += _ocr_formula(doc)
+    if not rows and doc.kind != "table":
+        rows = _numbered_list(doc)
     if not rows:
         return None
     for i, r in enumerate(rows):

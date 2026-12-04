@@ -1,8 +1,8 @@
 {
-  "app": "1.2.11",
-  "app_url": "https://github.com/chanagundpt/inci-check/releases/download/v1.2.11/2NK-INCI-Check.exe",
+  "app": "1.2.12",
+  "app_url": "https://github.com/chanagundpt/inci-check/releases/download/v1.2.12/2NK-INCI-Check.exe",
   "db": "2026-11-23.2",
   "db_url": "https://raw.githubusercontent.com/chanagundpt/inci-check/main/data/regdb.json",
   "files": {},
-  "notes": "v1.2.11: อ่านชื่อบริษัท + ที่อยู่จากหัวกระดาษของไฟล์สูตรได้ (เช่น Cosme Company Co., Ltd.) · v1.2.10: แท็กสารละเว้นบนฉลากญี่ปุ่น"
+  "notes": "v1.2.12: อ่านใบรายการส่วนประกอบที่หัวตารางเว้นวรรคทีละตัวอักษร (I N G R E D I E N T) และรายการ ลำดับ + ชื่อสาร ที่ไม่มีหัวตารางได้ · v1.2.11: อ่านชื่อบริษัทจากหัวกระดาษ"
 }

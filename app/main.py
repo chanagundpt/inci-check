@@ -116,9 +116,10 @@ class Api:
                 out["makers"] = []
             if slot == "label":
                 lab = core.extract_label(doc)
-                if not lab["items"]:
+                if len(lab["items"]) < 3:
+                    # หัวเรื่อง "INGREDIENT LIST" แล้วตามด้วยตาราง → ได้แค่คำว่า LIST; ใช้ตารางแทน
                     rows = core.extract_formula(doc)
-                    if rows:
+                    if rows and len(rows) > len(lab["items"]):
                         lab = core._label_from_table(doc)
                 self._label = lab
                 out["label"] = {k: v for k, v in lab.items() if k != "seq"}
