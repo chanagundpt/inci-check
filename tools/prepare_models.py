@@ -14,7 +14,11 @@ if missing:
     # ให้ rapidocr ดาวน์โหลดโมเดลที่ยังไม่มี
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app"))
     import numpy as np, core
-    img = np.full((64, 256, 3), 255, np.uint8)
+    # ต้องมีตัวหนังสือในภาพ: rapidocr รุ่นใหม่โหลดโมเดลอ่านตัวอักษรเมื่อเจอข้อความเท่านั้น
+    from PIL import Image, ImageDraw, ImageFont
+    im = Image.new("RGB", (480, 96), "white")
+    ImageDraw.Draw(im).text((16, 20), "INCI 2NK 123", fill="black", font=ImageFont.load_default(size=48))
+    img = np.array(im)
     core.OCR.run(img, "ch")
     core.OCR.run(img, "th")
     core.OCR.run(img, "en")
