@@ -30,6 +30,13 @@ def main():
     check("สารทั่วไปไม่ใช่สารละเว้น", core.omit_jp(["Glycerin"]) is None)
     check("norm: ひらがな/ขีด/ช่องว่าง", core.norm("ＰＥＧ－50 ") == core.norm("PEG-50"))
 
+    # ---- ข้อมูลที่ส่งออกเน็ต: ปริมาณ/% ต้องถูกตัดก่อนส่ง แต่ตัวเลขที่เป็นส่วนของชื่อสารต้องอยู่
+    for a, b in (("GLYCERIN 12.5%", "GLYCERIN"), ("WATER (70.25 %)", "WATER"), ("Sodium Chloride 0.0000085％", "Sodium Chloride"),
+                 ("Butadiene 10 ppm", "Butadiene"), ("Niacinamide 2% w/w", "Niacinamide"),
+                 ("PEG-50 HYDROGENATED CASTOR OIL", "PEG-50 HYDROGENATED CASTOR OIL"), ("1,2-HEXANEDIOL", "1,2-HEXANEDIOL"),
+                 ("CI 77947", "CI 77947"), ("C13-14 ISOALKANE", "C13-14 ISOALKANE"), ("東京都港区北青山3-5-17", "東京都港区北青山3-5-17")):
+        check("ไม่ส่งปริมาณออกเน็ต: " + a, core.no_pct(a) == b, core.no_pct(a))
+
     # ---- ฐานข้อมูล อย.
     with open(os.path.join(ROOT, "data", "regdb.json"), encoding="utf-8") as f:
         raw = f.read()

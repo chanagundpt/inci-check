@@ -5,7 +5,7 @@ import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 if getattr(sys, "frozen", False):
     BASE = sys._MEIPASS
@@ -1222,6 +1222,17 @@ def check_words(doc, words):
     return hits
 
 
+# ---------------------------------------------------------------- ข้อมูลที่ส่งออกเน็ต
+# ส่งออกได้เฉพาะ "ชื่อ" (ชื่อสาร → CosIng, ชื่อบริษัท/ที่อยู่ → บริการแปล) — ปริมาณ/% ห้ามออกจากเครื่อง
+# ถ้าเอกสารพิมพ์ % ติดมากับชื่อ (เช่น "Glycerin 12.5%") ให้ตัดตัวเลข+หน่วยทิ้งก่อนส่งทุกครั้ง
+PCT_OUT = re.compile(r"[(（\[]?\s*\d+(?:[.,]\d+)*\s*(?:[%％](?:\s*\(?w\s*/\s*[wv]\)?)?|ppm\b|ppb\b|w\s*/\s*[wv]\b|wt\b\.?\s*[%％]?)\s*[)）\]]?", re.I)
+
+
+def no_pct(s):
+    s = PCT_OUT.sub(" ", s or "")
+    return re.sub(r"\s+", " ", s.replace("%", " ").replace("％", " ")).strip()
+
+
 # ---------------------------------------------------------------- CosIng (EU)
 class CosIng:
     CONF_URL = "https://ec.europa.eu/growth/tools-databases/cosing/assets/env-json-config.json"
@@ -1256,6 +1267,7 @@ class CosIng:
 
     def search(self, text, size=20, fuzzy=False):
         """เหมือนช่องค้นหาของเว็บ CosIng (fuzzy = ติ๊ก "Spelling not exact")"""
+        text = no_pct(text)
         conf = self._config()
         t = {"query": text.lower(), "fields": ["inciName.exact", "inciUsaName", "innName.exact",
                                        "phEurName", "chemicalName", "chemicalDescription"],
@@ -1285,6 +1297,7 @@ class CosIng:
 
     def check(self, name):
         """ตรวจชื่อ INCI กับ CosIng: คืน {status: exact|differs|notfound|error, best, suggestions}"""
+        name = no_pct(name)
         key = norm_latin(name)
         with self.lock:
             if key in self.cache and time.time() - self.cache[key].get("t", 0) < 30 * 86400:

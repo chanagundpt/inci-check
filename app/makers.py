@@ -366,7 +366,7 @@ class Translator:
         return "".join(x[0] for x in r[0] if x and x[0])
 
     def one(self, text, sl):
-        text = (text or "").strip()
+        text = core.no_pct(text)   # ปริมาณ/% ไม่ส่งออกเน็ต
         if not text:
             return {"en": "", "by": ""}
         key = "v2|" + sl + "|" + text

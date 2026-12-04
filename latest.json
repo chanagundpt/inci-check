@@ -1,8 +1,8 @@
 {
-  "app": "1.3.0",
-  "app_url": "https://github.com/chanagundpt/inci-check/releases/download/v1.3.0/2NK-INCI-Check.exe",
+  "app": "1.3.1",
+  "app_url": "https://github.com/chanagundpt/inci-check/releases/download/v1.3.1/2NK-INCI-Check.exe",
   "db": "2026-12-04",
   "db_url": "https://raw.githubusercontent.com/chanagundpt/inci-check/main/data/regdb.json",
   "files": {},
-  "notes": "v1.3.0: อ่านเงื่อนไขภาษาไทยในประกาศ อย. ได้ครบทุกจุด (ไม่มีข้อความ อ่านไม่ได้ แล้ว) · กล่องรายละเอียดสูงคงที่ ไม่ขยับ · v1.2.12: อ่านใบรายการส่วนประกอบแบบ ลำดับ + ชื่อสาร"
+  "notes": "v1.3.1: กันปริมาณ / % ไม่ให้ส่งออกอินเทอร์เน็ต · v1.3.0: อ่านเงื่อนไขภาษาไทยในประกาศ อย. ได้ครบทุกจุด + กล่องรายละเอียดสูงคงที่"
 }
