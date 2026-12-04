@@ -213,7 +213,8 @@ class Api:
         for ci, ent in self._reg.cond_hits(names):
             c = self._reg.db["conds"][ci]
             conds.append({"key": c["key"], "title": c["title"], "page": c["page"], "rect": c["rect"],
-                          "listed": ent["name"], "ipage": ent["page"], "irect": ent["rect"]})
+                          "listed": ent["name"], "ipage": ent["page"], "irect": ent["rect"],
+                          "maybe": bool(ent.get("maybe"))})
         return {"hits": hits, "conds": conds}
 
     def open_url(self, url):

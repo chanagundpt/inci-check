@@ -63,6 +63,12 @@ def main():
                                             for u in e["uses"]), e["uses"][:1])
     check("212a: แถวที่ตัดข้ามหน้าต่อกัน", any(u["max"] == "1.1%" and "ช่างทำผม" in u["area"] for u in e["uses"]),
           [u["area"] for u in e["uses"]])
+    ch = lambda n: {(db["conds"][ci]["key"], bool(e.get("maybe"))) for ci, e in reg.cond_hits([n])}
+    check("Zinc Oxide (ไม่บอกเกรด) = เตือนเงื่อนไขสเปรย์แบบ 'ถ้าเป็นนาโน'", ("spray", True) in ch("Zinc Oxide"), ch("Zinc Oxide"))
+    check("Titanium Dioxide (ไม่บอกเกรด) = เตือนแบบ 'ถ้าเป็นนาโน'", ("spray", True) in ch("TITANIUM DIOXIDE"), ch("TITANIUM DIOXIDE"))
+    check("Zinc Oxide (Nano) = ต้องติ๊กแน่นอน", ("spray", False) in ch("Zinc Oxide (Nano)"), ch("Zinc Oxide (Nano)"))
+    check("Triclosan = ต้องติ๊กแน่นอน", ("spray", False) in ch("Triclosan"), ch("Triclosan"))
+    check("Glycerin ไม่มีเงื่อนไขสเปรย์", not any(k == "spray" for k, _ in ch("Glycerin")), ch("Glycerin"))
     check("Water / Glycerin ไม่ติดบัญชี", not kinds(["Water"]) and not kinds(["Glycerin"]))
 
     print("\n%d ข้อไม่ผ่าน" % len(FAIL) if FAIL else "\nผ่านทุกข้อ")

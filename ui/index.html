@@ -555,8 +555,13 @@ function condCards(r){const out=[],gas=r.gas&&r.gas.props||[],by=k=>(r.conds||[]
   {const F7=[['child3','ห้ามใช้ในเด็กอายุต่ำกว่า 3 ปี'],['child10','ห้ามใช้ในเด็กอายุต่ำกว่า 10 ปี'],['spray','ผลิตภัณฑ์นี้ไม่ใช่ผลิตภัณฑ์รูปแบบฉีดพ่นหรือสเปรย์ (SPRAY)'],['aerosol','ผลิตภัณฑ์นี้ไม่ใช่ผลิตภัณฑ์รูปแบบสเปรย์อัดแก๊ส (AEROSOL SPRAY)']];
     const lines=[],items=new Set();let bad=false,any=false;
     for(const [k,t] of F7){const c=by(k);if(!c){lines.push('☐ '+t);continue}const is=[...new Set(c.items.map(x=>x.i))];is.forEach(i=>items.add(i));any=true;
+      const mb=[...new Set(c.items.filter(x=>x.maybe).map(x=>x.i))],sure=is.filter(i=>!mb.includes(i));
+      if(!sure.length){ // รายการเขียน "(NANO)" แต่สูตรไม่บอกเกรด → ยังไม่ติ๊กให้ แต่ต้องเตือน
+        if(gas.length&&(k==='aerosol'||k==='spray')){bad=true;lines.push('!⚠ '+t+' — สูตรมีก๊าซขับดัน ('+nm(gas)+'): ถ้า '+nm(mb)+' เป็นเกรดนาโน (NANO) จะห้ามใช้ในสเปรย์ → ขอ CoA/สเปกขนาดอนุภาคจากผู้ผลิตวัตถุดิบ')}
+        else lines.push('!⚠ '+t+' — ต้องติ๊ก ถ้า '+nm(mb)+' ที่ใช้เป็นเกรดนาโน (NANO) → ขอ CoA/สเปกขนาดอนุภาคจากผู้ผลิตวัตถุดิบ (สูตรไม่ได้ระบุเกรด)');
+        continue}
       if(gas.length&&(k==='aerosol'||k==='spray')){bad=true;lines.push('!☒ '+t+' — ติ๊กไม่ได้ เพราะสูตรมีก๊าซขับดัน ('+nm(gas)+') แต่มี '+nm(is)+' ที่ห้ามใช้ในสเปรย์ → ต้องตัดสารออก หรือเปลี่ยนรูปแบบ')}
-      else lines.push('☑ '+t+' — เพราะมี '+nm(is))}
+      else lines.push('☑ '+t+' — เพราะมี '+nm(sure)+(mb.length?' (และ '+nm(mb)+' ถ้าเป็นเกรดนาโน (NANO))':''))}
     lines.push('☐ ต้องมีการผสมผลิตภัณฑ์อื่นก่อนใช้ (อัตราส่วน 1 : __) — ติ๊กเองถ้าผลิตภัณฑ์ต้องผสมก่อนใช้ เช่น ยาย้อมผม/ฟอกสีแบบ 2 ส่วน');
     const other=[];for(let i=0;i<r.items.length;i++)for(const [c,t] of mainConds(r.items[i])){
       if(c!=='lim'||!/^(ห้าม|ไม่อนุญาต)/.test(t)||/ต่ำกว่า\s*3\s*ปี|ฉีดพ่น|สเปรย์|aerosol|spray/i.test(t))continue;
@@ -593,7 +598,8 @@ function mainConds(it){const out=[],seen=new Set(),add=(cls,t)=>{const k=t.repla
   for(const hh of it.hits)if(hh.kind==='banned'&&!hh.conditional&&!hh.entry.superseded)add('reg b','⛔ วัตถุห้ามใช้ ลำดับ '+hh.entry.no+': '+hh.entry.name.slice(0,80)+(hh.how&&hh.how.startsWith('CosIng')?' (พบผ่าน '+hh.how+')':''));
   if(it.propellant)add('reg','ก๊าซขับดัน → ตอนจดแจ้งเลือก “ผลิตภัณฑ์อัดแก๊ส”');
   for(const k of it.conds||[]){const bad=gas&&(k==='aerosol'||k==='spray');const f7=['child3','child10','spray','aerosol'].includes(k);
-    add(bad?'reg b':'reg',(bad?'⛔ ขัดกับสูตรที่มีก๊าซขับดัน: ':f7?'☑ ข้อ ๗: ':'📝 ')+REG_TXT[k])}
+    const mb=(it.cond_maybe||[]).includes(k);
+    add(bad&&!mb?'reg b':'reg',(mb?'⚠ ถ้าวัตถุดิบเป็นเกรดนาโน (NANO) ต้องติ๊กข้อ ๗: ':bad?'⛔ ขัดกับสูตรที่มีก๊าซขับดัน: ':f7?'☑ ข้อ ๗: ':'📝 ')+REG_TXT[k]+(mb?' — ขอ CoA/สเปกขนาดอนุภาคจากผู้ผลิต':''))}
   for(const hh of it.hits){const e=hh.entry;if(e.superseded)continue;
     if(hh.kind==='banned'){if(hh.conditional){const m=e.name.match(/(?:if|when) (?:it|they) contains?\s*(.*)$/i);add('reg','ห้ามใช้ถ้ามี '+(m?m[1]:'สิ่งเจือปนเกินที่ระบุ')+' → ขอ CoA จากผู้ผลิตวัตถุดิบ')}continue}
     const mx=[...new Set(e.uses.map(u=>{const m=String(u.max).match(/\d+(?:\.\d+)?\s*%/);return m?m[0].replace(/\s/g,''):null}).filter(Boolean))];
@@ -606,7 +612,7 @@ function mainCondHtml(it,max=5){const m=mainConds(it);if(!m.length)return '';
 // เปิดดูสารตัวใหม่ → กล่องรายละเอียดกลับไปบนสุดเสมอ (กล่องสูงคงที่ เนื้อหาเลื่อนข้างใน)
 document.addEventListener('DOMContentLoaded',()=>$$('.detail').forEach(d=>new MutationObserver(()=>{d.scrollTop=0}).observe(d,{childList:true})));
 function togglePanel(det,key,cur){if(cur===key&&$(det).classList.contains('on')){$(det).classList.remove('on');$(det).innerHTML='';return true}return false}
-function condTags(it){return (it.propellant?'<span class="tag warn">ก๊าซขับดัน</span>':'')+(it.conds||[]).map(k=>`<span class="tag ${k==='purpose'||k==='amount'?'info':'warn'}">${esc(COND[k]?COND[k][1]:k)}</span>`).join('')}
+function condTags(it){return (it.propellant?'<span class="tag warn">ก๊าซขับดัน</span>':'')+(it.conds||[]).map(k=>`<span class="tag ${k==='purpose'||k==='amount'?'info':'warn'}">${esc((COND[k]?COND[k][1]:k)+((it.cond_maybe||[]).includes(k)?' — ถ้าเป็นนาโน':''))}</span>`).join('')}
 function banTag(hh){return hh.conditional?`<span class="tag warn">ห้ามใช้ถ้ามีสิ่งเจือปน ลำดับ ${hh.entry.no}</span>`:`<span class="tag bad">ห้ามใช้ ลำดับ ${hh.entry.no}${hh.entry.superseded?' (ฉบับเดิม)':''}</span>`}
 /* ---------------- ผู้ผลิต / โรงงาน / ที่อยู่ (อ่านจากไฟล์ + แปลเป็นอังกฤษ) ---------------- */
 S.mk={label:[],formula:[],reg:[]};
@@ -748,9 +754,9 @@ async function regBridge(r,it){const c=it._cos;if(!c||c.status!=='exact'||!c.bes
   let res;try{res=await api.reg_lookup([b.chemical,...(b.inn||[]),...(b.usa||[])].filter(Boolean),cas)}catch(e){return}
   if(!res)return;const key=h=>h.kind+'|'+h.entry.no+'|'+h.entry.page;const have=new Set(it.hits.map(key));let added=false;
   for(const h of res.hits||[]){if(have.has(key(h)))continue;h.how='CosIng → '+(h.how.startsWith('CAS')?h.how:'ชื่อเคมี '+b.chemical);h.bridge=true;it.hits.push(h);added=true}
-  for(const cd of res.conds||[]){if((it.conds||[]).includes(cd.key))continue;it.conds=(it.conds||[]).concat(cd.key);added=true;
+  for(const cd of res.conds||[]){if((it.conds||[]).includes(cd.key))continue;it.conds=(it.conds||[]).concat(cd.key);if(cd.maybe)it.cond_maybe=(it.cond_maybe||[]).concat(cd.key);added=true;
     let g=(r.conds||(r.conds=[])).find(x=>x.key===cd.key);if(!g){g={key:cd.key,title:cd.title,page:cd.page,rect:cd.rect,items:[]};r.conds.push(g)}
-    g.items.push({i:r.items.indexOf(it),name:it.name,listed:cd.listed,page:cd.ipage,rect:cd.irect})}
+    g.items.push({i:r.items.indexOf(it),name:it.name,listed:cd.listed,page:cd.ipage,rect:cd.irect,maybe:!!cd.maybe})}
   if(added){it.hits.sort((a,b)=>(a.kind!=='banned')-(b.kind!=='banned'));
     it.level=it.hits.some(h=>h.kind==='banned'&&!h.entry.superseded&&!h.conditional)?'banned':it.hits.length?'restricted':it.guide.length?'guide':'ok';
     for(const k of ['banned','restricted','guide','ok'])r.summary[k]=r.items.filter(x=>x.level===k).length}}
@@ -921,7 +927,7 @@ $('#btnExp2').onclick=async()=>{const r=S.reg;const rows=r.items.map(it=>({level
   limit:it.hits.filter(h=>h.kind==='restricted').flatMap(h=>h.entry.uses.map(u=>u.area+': '+u.max)).join(' | '),
   cosing:it._cos?(it._cos.status==='exact'?'ตรง':it._cos.status==='error'?'':'ไม่ตรง: '+(it._cos.suggestions||[]).slice(0,2).map(s=>s.inci).join(', ')):'',
   guide:it.guide.map(g=>'หน้า '+g.page).join(', '),
-  conds:[it.propellant?'ก๊าซขับดัน (ผลิตภัณฑ์อัดแก๊ส)':'',...(it.conds||[]).map(k=>{const c=(r.conds||[]).find(c=>c.key===k);return c?c.title:k})].filter(Boolean).join('; ')}));
+  conds:[it.propellant?'ก๊าซขับดัน (ผลิตภัณฑ์อัดแก๊ส)':'',...(it.conds||[]).map(k=>{const c=(r.conds||[]).find(c=>c.key===k);return (c?c.title:k)+((it.cond_maybe||[]).includes(k)?' (ถ้าเป็นเกรดนาโน)':'')})].filter(Boolean).join('; ')}));
   const conds=condCards(r).map(c=>({title:c.title,note:c.lines.map(l=>l.replace(/^!/,'⛔ ')).join(' / '),items:c.items.map(i=>r.items[i].name).join(', '),page:c.page||''}));
   const words=r.words.map(w=>({word:w.word.word,found:w.found,line:w.line,no:w.word.no}));
   const res=await api.export_report('reg',{rows,words,conds,makers:mkExport(['reg'])},V.reg.view.name);if(res.ok)toast('บันทึกแล้ว: '+res.path)};

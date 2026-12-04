@@ -5,7 +5,7 @@ import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 if getattr(sys, "frozen", False):
     BASE = sys._MEIPASS
@@ -1055,6 +1055,9 @@ INCI_CHEM = {
 }
 
 
+NANO_TAG = re.compile(r"[(（\[]\s*nano\s*[)）\]]", re.I)
+
+
 class RegDB:
     def __init__(self):
         self.load()
@@ -1108,6 +1111,12 @@ class RegDB:
                 k = norm_latin(it["name"])
                 if len(k) >= 4:
                     self.conds.setdefault(k, []).append((ci, it))
+                # รายการเขียนว่า "ZINC OXIDE (NANO)" แต่สูตรมักเขียนแค่ "ZINC OXIDE" ไม่บอกเกรด
+                # → จับชื่อไม่มี (NANO) ด้วย แต่ติดธง maybe = ต้องติ๊กถ้าวัตถุดิบเป็นเกรดนาโน
+                base = NANO_TAG.sub(" ", it["name"])
+                kb = norm_latin(base)
+                if kb != k and len(kb) >= 4:
+                    self.conds.setdefault(kb, []).append((ci, dict(it, maybe=True)))
         self.mentions = {}
         for m in self.db.get("mentions", []):
             line = m["line"].strip()
@@ -1152,13 +1161,12 @@ class RegDB:
 
     def cond_hits(self, names):
         """เงื่อนไขที่ต้องเพิ่มประกอบการจดแจ้ง (หลักเกณฑ์ อย.) ของสารนี้"""
-        out, seen = [], set()
+        got = {}
         for n in names:
             for ci, it in self.conds.get(norm_latin(n), []):
-                if ci not in seen:
-                    seen.add(ci)
-                    out.append((ci, it))
-        return out
+                if ci not in got or (got[ci].get("maybe") and not it.get("maybe")):   # ตรงชื่อเต็มชนะ "อาจใช่"
+                    got[ci] = it
+        return list(got.items())
 
     def guideline(self, names):
         out, seen = [], set()
@@ -1398,12 +1406,16 @@ def reg_check(doc, reg):
         hits = reg.lookup(names, it["cas"])
         it["hits"] = hits
         it["conds"] = []
+        it["cond_maybe"] = []
         for ci, ent in reg.cond_hits(names):
             c = reg.db["conds"][ci]
             it["conds"].append(c["key"])
+            if ent.get("maybe"):
+                it["cond_maybe"].append(c["key"])
             g = conds.setdefault(ci, {"key": c["key"], "title": c["title"], "page": c["page"], "rect": c["rect"],
                                       "items": []})
-            g["items"].append({"i": idx, "name": it["name"], "listed": ent["name"], "page": ent["page"], "rect": ent["rect"]})
+            g["items"].append({"i": idx, "name": it["name"], "listed": ent["name"], "page": ent["page"], "rect": ent["rect"],
+                               "maybe": bool(ent.get("maybe"))})
         it["propellant"] = is_propellant(it, names)
         om = omit_jp(names + [it.get("jp") or ""], it["cas"])
         if om:

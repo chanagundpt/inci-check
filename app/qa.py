@@ -52,7 +52,9 @@ def cond_notes(reg, names):
     for ci, ent in reg.cond_hits(names):
         c = reg.db["conds"][ci]
         out.append({"type": "warn", "title": "เงื่อนไขที่ต้องระบุตอนจดแจ้ง: " + c["title"],
-                    "lines": [COND_ADVICE.get(c["key"], c["title"]), "อยู่ในรายการ: " + ent["name"]],
+                    "lines": [COND_ADVICE.get(c["key"], c["title"]), "อยู่ในรายการ: " + ent["name"]]
+                    + (["รายการระบุเฉพาะเกรดนาโน (NANO) — ใช้เงื่อนไขนี้เมื่อวัตถุดิบที่ใช้เป็นเกรดนาโน ให้ดู CoA/สเปกขนาดอนุภาคจากผู้ผลิต"]
+                       if ent.get("maybe") else []),
                     "refs": [{"file": "forbidden-words.pdf", "page": ent["page"], "rect": ent["rect"],
                               "label": "หลักเกณฑ์ หน้า %d" % ent["page"]}]})
     return out
