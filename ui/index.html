@@ -178,6 +178,57 @@ footer{display:flex;align-items:center;gap:14px;padding:0 14px;font-size:11.5px;
 ::-webkit-scrollbar{width:11px;height:11px} ::-webkit-scrollbar-thumb{background:#2A303B;border-radius:8px;border:3px solid transparent;background-clip:padding-box}
 ::-webkit-scrollbar-track{background:transparent}
 </style>
+<!-- Motion + equal control heights only (no colour / layout identity changes). A separate <style> on purpose:
+     the shareable HTML report copies only the first <style>, so it stays exactly as before. -->
+<style id="motion">
+/* one height for every control that shares a row (40px) */
+.app header .tab,.app .card>.hd button,.app .mid-actions button,.app .qbar button,.app .qbar input,.app .sbar button,.app .sbar input,
+.app .drop .row button,.mbox .hd button,#mUpd button{height:40px;box-sizing:border-box}
+.app header .tab,.app .card>.hd button,.app .mid-actions button,.app .qbar button,.app .sbar button,.app .drop .row button,.mbox .hd button,#mUpd button{
+  display:inline-flex;align-items:center;justify-content:center}
+.app .zoom button,.app .qbar button{min-width:38px}
+.app .card>.hd{padding-top:3px;padding-bottom:3px}
+.app .mid-actions,.app .qbar{padding-top:4px;padding-bottom:4px}
+.app .sbar{padding-top:8px;padding-bottom:8px}
+main{overflow:hidden}
+/* "Ctrl+V วางที่นี่" badge: it used to appear inline in the card header, wrap the header and move the buttons
+   between mouse-down and mouse-up (the click then missed). It now floats just under the header and fades in. */
+.app .card>.hd{position:relative}
+.app .card>.hd>.pst{position:absolute;top:calc(100% + 8px);right:12px;z-index:6;pointer-events:none}
+
+/* sliding highlight: one pill per group, it moves instead of the highlight jumping between items */
+.mo-host{position:relative}
+.mo-pill{position:absolute;left:0;top:0;pointer-events:none;box-sizing:border-box}
+.tabpill{z-index:0;background:#1F2937;border:1px solid #24324A;border-radius:7px}
+header.mo-glide .tab{position:relative;z-index:1}
+header.mo-glide .tab.on{background:transparent;border-color:transparent}
+.chippill{z-index:3;border:1px solid var(--accent);border-radius:20px}
+.sum.mo-glide .chip.on{border-color:var(--line2)}
+.sum.mo-glide .chip.mo-c0{color:var(--muted)!important}
+.sum.mo-glide .chip.mo-c1{color:var(--text)!important}
+
+@media (prefers-reduced-motion:no-preference){
+  .mo-pill.go{transition:transform .9s cubic-bezier(.16,1,.3,1),width .9s cubic-bezier(.16,1,.3,1),height .9s cubic-bezier(.16,1,.3,1);will-change:transform}
+  header.mo-glide .tab,.sum.mo-glide .chip{transition:color .6s ease}
+
+  /* cards / rows rise and fade in, one after another (added by JS on user actions only) */
+  @keyframes mo-rise{from{opacity:0;transform:translate3d(0,14px,0)}to{opacity:1;transform:none}}
+  .mo-rv{animation:mo-rise .8s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--mo-i,0)*55ms - var(--mo-t,0ms))}
+  /* new parts that appear (detail panel, Q&A answer, update progress) */
+  @keyframes mo-in{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
+  .mo-in{animation:mo-in .5s cubic-bezier(.22,1,.36,1) backwards}
+  @keyframes mo-fade{from{opacity:0}to{opacity:1}}
+  .mo-fd{animation:mo-fade .45s ease backwards}
+  .busy.on,.app .card.psel>.hd>.pst{animation:mo-fade .25s ease backwards}
+
+  /* pop-ups: backdrop fades, box rises a little */
+  @keyframes mo-up{from{opacity:0;transform:translate3d(0,18px,0) scale(.985)}to{opacity:1;transform:none}}
+  .modal.on{animation:mo-fade .28s ease backwards}
+  .modal.on .mbox{animation:mo-up .5s cubic-bezier(.22,1,.36,1) backwards}
+  @keyframes mo-toast{from{opacity:0;transform:translate3d(-50%,16px,0)}to{opacity:1;transform:translate3d(-50%,0,0)}}
+  .toast.on{animation:mo-toast .5s cubic-bezier(.22,1,.36,1) backwards}
+}
+</style>
 </head>
 <body>
 <div class="app">
@@ -962,6 +1013,89 @@ $('#btnExp2').onclick=async()=>{const r=S.reg;const rows=r.items.map(it=>({level
 /* ---------------- start ---------------- */
 window.addEventListener('pywebviewready',async()=>{api=window.pywebview.api;refreshInfo();checkUpd();loadSummaries();
   setTimeout(()=>{if(S.online==null){api.cosing('GLYCERIN').then(c=>{S.online=c.status!=='error';setNet()})}},1500)});
+</script>
+<script>
+/* ---------------- motion ----------------
+   Only changes how things arrive, never what is shown. Plays on user actions (tab, filter, fold, open);
+   background work (CosIng results, translations) never starts an animation. Reduced-motion users get none. */
+(()=>{
+const RM=matchMedia('(prefers-reduced-motion: reduce)'),off=()=>RM.matches;
+const SLIDE=900,LIFE=2400,now=()=>performance.now();
+const shown=el=>!!(el&&(el.offsetWidth||el.offsetHeight));
+
+/* 1. sliding highlight for the header tabs and the filter / sort chips */
+const G=[{box:'header',host:'header',items:'.tab',id:b=>b.dataset.p,cls:'tabpill'},
+  {box:'#sum1',items:'.chip[data-k]',id:b=>b.dataset.k,cls:'chippill'},
+  {box:'#sum1',items:'.chip[data-sort]',id:b=>b.dataset.sort,cls:'chippill'},
+  {box:'#sum2',items:'.chip[data-k]',id:b=>b.dataset.k,cls:'chippill'}];
+// The pill lives outside the box that gets redrawn (in the header / the card), so a redraw never removes it:
+// it stays where it was and slides to the new item. "last" remembers the old item per group.
+G.forEach(g=>{g.boxEl=$(g.box);g.hostEl=g.host?$(g.host):g.boxEl.parentElement;g.hostEl.classList.add('mo-host');g.boxEl.classList.add('mo-glide');
+  const p=document.createElement('span');p.className='mo-pill '+g.cls;p.setAttribute('aria-hidden','true');p.style.opacity='0';g.hostEl.appendChild(p);
+  g.pill=p;g.last=null;g.until=0});
+const onItem=g=>$$(g.items,g.boxEl).find(b=>b.classList.contains('on'));
+function rel(el,host){const a=el.getBoundingClientRect(),h=host.getBoundingClientRect();
+  return {x:a.left-h.left-host.clientLeft,y:a.top-h.top-host.clientTop,w:a.width,h:a.height}}
+function place(g){const on=onItem(g),p=g.pill;
+  if(!on||!shown(on)){p.style.opacity='0';p.classList.remove('go');g.last=null;return}
+  const to=rel(on,g.hostEl);to.id=g.id(on);
+  if(g.last&&g.last.id!==to.id&&!off()&&p.style.opacity!=='0'){p.classList.add('go');g.until=now()+SLIDE}
+  else if(now()>=g.until)p.classList.remove('go');   // same item (redraw / resize): follow it directly, unless a slide is still running
+  p.style.opacity='';p.style.width=to.w+'px';p.style.height=to.h+'px';p.style.transform=`translate3d(${to.x}px,${to.y}px,0)`;g.last=to}
+const placeAll=()=>G.forEach(place);
+// header tabs toggle their class in place
+$$('header .tab').forEach(t=>new MutationObserver(()=>place(G[0])).observe(t,{attributes:true,attributeFilter:['class']}));
+// chips are redrawn: new chip elements → let their text colour ease too (old item light → muted, new item muted → light)
+['#sum1','#sum2'].forEach(sel=>new MutationObserver(()=>{const gs=G.filter(g=>g.box===sel),fade=[];
+  for(const g of gs){const on=onItem(g);if(!on||!g.last||off())continue;const nid=g.id(on);if(nid===g.last.id)continue;
+    on.classList.add('mo-c0');fade.push(on);const old=$$(g.items,g.boxEl).find(b=>g.id(b)===g.last.id);if(old){old.classList.add('mo-c1');fade.push(old)}}
+  fade.forEach(el=>getComputedStyle(el).color);fade.forEach(el=>el.classList.remove('mo-c0','mo-c1'));
+  gs.forEach(place)}).observe($(sel),{childList:true}));
+const ro=new ResizeObserver(()=>placeAll());[$('header'),$('#sum1'),$('#sum2')].forEach(el=>ro.observe(el));
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(placeAll);
+
+/* 4. entrance: cards rise in one after another when the user changes tab */
+function rise(els,t=0){if(off())return;els.forEach((el,i)=>{el.classList.remove('mo-rv');el.style.setProperty('--mo-i',Math.min(i,10));el.style.setProperty('--mo-t',t+'ms');
+  void el.offsetWidth;el.classList.add('mo-rv');clearTimeout(el._moT);el._moT=setTimeout(()=>{el.classList.remove('mo-rv');el.style.removeProperty('--mo-i');el.style.removeProperty('--mo-t')},LIFE)})}
+const pageCards=()=>$$('.page.on>.card').filter(shown);
+let curPage='p1';
+$$('header .tab').forEach(t=>t.addEventListener('click',()=>{placeAll();if(t.dataset.p===curPage)return;curPage=t.dataset.p;rise(pageCards())}));
+rise(pageCards());
+
+/* result lists: rows rise in when the user picks a filter, and on the first result after loading a file.
+   CosIng results redraw the list every ~150 ms; a redraw during a reveal continues it where it was instead of cutting it. */
+const visKids=(root,max=30)=>{const rr=root.getBoundingClientRect(),out=[];
+  for(const el of root.children){if(!shown(el))continue;const r=el.getBoundingClientRect();if(r.top>rr.bottom)break;if(r.bottom<rr.top)continue;out.push(el);if(out.length>=max)break}return out};
+const R={};
+['#sum1','#sum2'].forEach((sel,k)=>$(sel).addEventListener('click',e=>{const c=e.target.closest('.chip');if(c&&!c.classList.contains('on'))R['res'+(k+1)].want=now()},true));
+['#res1','#res2'].forEach(sel=>{const root=$(sel),st=R[root.id]={want:0,t0:0,empty:true};
+  new MutationObserver(()=>{const hasRows=!!root.querySelector(':scope>.row,:scope>.grp'),n=now();
+    if(!off()&&hasRows){
+      if((st.want&&n-st.want<1500)||st.empty){st.want=0;st.t0=n;rise(visKids(root))}
+      else if(st.t0&&n-st.t0<1400)rise(visKids(root),n-st.t0)}
+    st.empty=!hasRows}).observe(root,{childList:true})});
+
+/* 2. nothing jumps: folding a group slides the rows below to their new place (FLIP); rows that appear rise in */
+function flip(el,dy){el.style.transition='none';el.style.transform=`translate3d(0,${dy}px,0)`;void el.offsetWidth;
+  el.style.transition='transform .9s cubic-bezier(.16,1,.3,1)';el.style.transform='';clearTimeout(el._flT);
+  el._flT=setTimeout(()=>{el.style.transition='';el.style.transform=''},SLIDE+60)}
+$$('.res').forEach(root=>root.addEventListener('click',e=>{const g=e.target.closest('.grp');if(!g||g.parentNode!==root||off())return;
+  const before=new Map();let n=0;for(const el of root.children){if(!shown(el))continue;before.set(el,el.getBoundingClientRect().top);if(++n>600)break}
+  requestAnimationFrame(()=>{const fresh=[],lim=root.clientHeight;
+    for(const el of visKids(root,80)){if(before.has(el)){let dy=before.get(el)-el.getBoundingClientRect().top;if(Math.abs(dy)>1)flip(el,Math.max(-lim,Math.min(lim,dy)))}else fresh.push(el)}
+    rise(fresh)})},true));
+// update dialog: the progress bar appears → the box grows; slide the box to its new place, fade the bar in
+$('#uNow').addEventListener('click',()=>{if(off())return;const b=$('#mUpd .mbox'),t0=b.getBoundingClientRect().top;
+  requestAnimationFrame(()=>{const dy=t0-b.getBoundingClientRect().top;if(Math.abs(dy)>1)flip(b,dy);const w=$('#uBarW');if(!w.hidden)rise([w])})},true);
+// new parts fade / rise in: the detail panel, a new Q&A turn, document pages after a file is opened
+let userAt=0;['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{userAt=now()},true));
+const pop=(el,cls)=>{if(off())return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);clearTimeout(el._popT);el._popT=setTimeout(()=>el.classList.remove(cls),900)};
+['#det1','#det2'].forEach(sel=>{const d=$(sel);new MutationObserver(ms=>{if(now()-userAt>800||!d.classList.contains('on'))return;
+  if(ms.some(m=>m.type==='childList'&&m.addedNodes.length)||ms.some(m=>m.type==='attributes'&&!/\bon\b/.test(m.oldValue||'')))pop(d,'mo-in')})
+  .observe(d,{childList:true,attributes:true,attributeFilter:['class'],attributeOldValue:true})});
+new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.classList&&n.classList.contains('qa-turn'))pop(n,'mo-in')}))).observe($('#res3'),{childList:true});
+$$('.vw .pages').forEach(pg=>new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1)pop(n,'mo-fd')}))).observe(pg,{childList:true}));
+})();
 </script>
 </body>
 </html>
