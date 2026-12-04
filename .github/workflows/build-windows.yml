@@ -1,0 +1,33 @@
+# สร้างตัวติดตั้ง Windows (exe + Setup) บนเครื่อง GitHub ให้ดาวน์โหลดจากหน้า Actions
+# กดรันเองที่ Actions > Build Windows > Run workflow (ไม่ออก Release และไม่แก้ latest.json)
+name: Build Windows
+on:
+  workflow_dispatch:
+  push:
+    tags: ['build-*']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install packages
+        run: python -m pip install pymupdf pywebview pyinstaller rapidfuzz openpyxl rapidocr onnxruntime pillow
+      - name: Build exe
+        shell: cmd
+        run: call build-exe.bat python
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $v = (Select-String -Path app\core.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item "dist\2NK INCI Check.exe" installer\2NK-INCI-Check.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 2NK-INCI-Check-windows
+          path: installer\*.exe
+          retention-days: 14
