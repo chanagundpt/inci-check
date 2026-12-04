@@ -19,6 +19,9 @@ if missing:
     core.OCR.run(img, "th")
     core.OCR.run(img, "en")
     core.OCR.run(img, "ko")
+still = [n for n in NEED if not os.path.exists(os.path.join(src, n))]
+if still:
+    sys.exit("missing models: %s\nin %s: %s" % (still, src, sorted(os.listdir(src))))
 for n in NEED:
     shutil.copy2(os.path.join(src, n), os.path.join(dst, n))
 # ไฟล์ตั้งค่าของ rapidocr -> โฟลเดอร์ rapid ข้างโฟลเดอร์โมเดล
