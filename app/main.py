@@ -171,7 +171,12 @@ class Api:
         try:
             items = self._label["items"]
             it = items[int(idx)]
-            parts = [p.strip() for p in re.split(r"[,、，;]", text) if p.strip()]
+            parts, st = [], 0
+            for k, ch in enumerate(text + ","):
+                if ch in ",、，;" and not (k < len(text) and core.locant_comma(text, st, k)):   # 1,2-Hexanediol ไม่ถูกตัด
+                    parts.append(text[st:k].strip())
+                    st = k + 1
+            parts = [p for p in parts if p]
             new = [dict(it, text=p, edited=True) for p in parts]
             self._label["items"] = items[:int(idx)] + new + items[int(idx) + 1:]
             return self.compare()

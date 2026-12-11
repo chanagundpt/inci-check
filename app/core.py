@@ -367,7 +367,7 @@ class Doc:
             wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
             best = None
             for ws in wb.worksheets:
-                rr = [["" if v is None else str(v).strip() for v in row] for row in ws.iter_rows(values_only=True)]
+                rr = [[_cell_str(c) for c in row] for row in ws.iter_rows()]
                 rr = [r for r in rr if any(r)]
                 score = sum(1 for r in rr for v in r if re.search(r"INCI|成分|ส่วนประกอบ|Ingredient", v, re.I))
                 if best is None or score > best[0] or (score == best[0] and len(rr) > len(best[1])):
@@ -456,8 +456,25 @@ def _map_header(cells):
 
 def _clean_pct(s):
     s = re.sub(r"\s+", "", s or "").replace("％", "%")
-    m = re.search(r"\d+(?:\.\d+)?", s)
+    if "." not in s:
+        s = re.sub(r"(?<=\d),(?=\d)", ".", s, count=1)   # ทศนิยมแบบยุโรป "0,5" = 0.5
+    m = re.search(r"\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", s)    # "5E-05" (เลขยกกำลังจาก Excel/CSV) = 0.00005
     return float(m.group()) if m else None
+
+
+def _cell_str(c):
+    """ค่าในช่อง Excel → ข้อความอย่างที่เห็นใน Excel: ช่องรูปแบบ % (เก็บ 0.05 แสดง 5%) → "5%", เลขเล็กมากไม่เป็น 5e-05"""
+    v = c.value
+    if v is None:
+        return ""
+    if isinstance(v, float) or (isinstance(v, int) and not isinstance(v, bool)):
+        pc = "%" in str(getattr(c, "number_format", "") or "")
+        if pc:
+            v = v * 100
+        if isinstance(v, float):
+            v = ("%.10f" % v).rstrip("0").rstrip(".")
+        return str(v) + ("%" if pc else "")
+    return str(v).strip()
 
 
 def respace(s):
@@ -873,6 +890,8 @@ def extract_label(doc):
             depth = 0
         # ชื่อสารคั่นด้วย , เสมอ — OCR อาจอ่าน , เป็น . (". ตามด้วยตัวพิมพ์ใหญ่" = คั่น)
         dot_sep = ch == "." and re.match(r"\s+[A-Z(]", text[i + 1:i + 3] or "") is not None
+        if i < len(text) and depth == 0 and locant_comma(text, start, i):
+            continue
         if ((ch in SEP or dot_sep) and depth == 0) or i == len(text):
             raw = text[start:i]
             a = start + (len(raw) - len(raw.lstrip()))
@@ -883,6 +902,13 @@ def extract_label(doc):
                 items.append({"text": nm, "marks": char_marks(seq, a, b), "pos": len(items), "a": a, "b": b})
             start = i + 1
     return {"items": items, "marker": marker, "text": text, "seq": seq}
+
+
+def locant_comma(text, start, i):
+    """จุลภาคที่ตำแหน่ง i เป็นส่วนของเลขตำแหน่งในชื่อสาร (1,2-Hexanediol / 1,3-Butylene Glycol) ไม่ใช่ตัวคั่นรายการ
+    start = ตำแหน่งเริ่มของชื่อปัจจุบัน — ต้องมีแต่ตัวเลข 1–2 หลักนำหน้า และตามด้วยตัวเลขแล้วขีด"""
+    return (text[i] == "," and re.fullmatch(r"\s*\d{1,2}(?:\s*,\s*\d{1,2})*\s*", text[start:i]) is not None
+            and re.match(r"\s*\d{1,2}(?:\s*,\s*\d{1,2})*\s*-\s*[^\W\d_]", text[i + 1:i + 16]) is not None)
 
 
 def _label_from_table(doc):
@@ -900,26 +926,51 @@ SYN = [{"WATER", "AQUA", "水", "น้ำ", "PURIFIEDWATER", "AQUA(WATER)", "WA
        {"BG", "BUTYLENEGLYCOL"}, {"DPG", "DIPROPYLENEGLYCOL"}, {"PG", "PROPYLENEGLYCOL"}]
 
 
+class _Alts(set):
+    """ชุดชื่อของสาร 1 ชื่อ + parts = ชิ้นส่วนของชื่อนั้น (แยกตาม / และวงเล็บ)"""
+    parts = None
+
+
+def _canon(p):
+    for g in SYN:
+        if p in g:
+            return min(g)
+    return p
+
+
 def alt_names(s):
     """ชื่อเดียวกันหลายแบบ เช่น AQUA (WATER) → AQUA, WATER"""
     n = norm(s)
-    out = {n}
+    out = _Alts({n})
+    parts = set()
     for part in re.split(r"[/()（）]", unicodedata.normalize("NFKC", s or "")):
         p = norm(part)
         if len(p) >= 2:
             out.add(p)
+            parts.add(_canon(p))
     for g in SYN:
         if out & g:
             out |= g
+    out.parts = frozenset({_canon(n)} if _canon(n) != n or not parts else parts)
     return out
 
 
 def score_names(a_alts, b_alts):
+    """a_alts / b_alts = ชุดชื่อจาก alt_names (หรือ list ของชุดชื่อ เมื่อสารมีหลายชื่อ เช่น INCI + ญี่ปุ่น)"""
+    if isinstance(a_alts, list) or isinstance(b_alts, list):
+        return max((score_names(a, b) for a in (a_alts if isinstance(a_alts, list) else [a_alts])
+                    for b in (b_alts if isinstance(b_alts, list) else [b_alts])), default=0)
+    # ชิ้นส่วนตรงกันชิ้นเดียวไม่พอ: "Caprylic/Capric Triglyceride" ≠ "Caprylic/Capric Glycerides",
+    # "(アクリレーツ/…)コポリマー" คนละตัวกัน — นับว่าชื่อเดียวกันเมื่อชิ้นส่วนของฝั่งหนึ่งอยู่ในอีกฝั่งครบ (AQUA ⊂ AQUA/WATER/EAU)
+    pa, pb = getattr(a_alts, "parts", None), getattr(b_alts, "parts", None)
+    whole = pa is None or pb is None or pa <= pb or pb <= pa
     best = 0
     for a in a_alts:
         for b in b_alts:
             if a == b:
-                return 100
+                if whole:
+                    return 100
+                continue
             if min(len(a), len(b)) >= 2:
                 best = max(best, fuzz.ratio(a, b))
     return best
@@ -939,6 +990,8 @@ def _split_items(label, fa):
                 l, r = t[:k].strip(), t[k:].strip()
                 if len(l) < 2 or len(r) < 2:
                     continue
+                if re.fullmatch(r"[(（\[].*[)）\]]", r):
+                    continue      # "Tocopherol (Vitamin E)" = ชื่อเดียว มีวงเล็บขยาย ไม่ใช่ 2 ชื่อที่ตัวคั่นหาย
                 # ภาษาอังกฤษ/ไทยแยกได้เฉพาะตรงช่องว่าง (ไม่ตัดกลางคำ); ญี่ปุ่นไม่มีช่องว่างจึงแยกได้ทุกตำแหน่ง
                 if re.search(r"[A-Za-z฀-๿]", t) and not has_cjk(t) and t[k - 1] != " " and t[k] != " ":
                     continue
@@ -1004,12 +1057,7 @@ def omit_jp(names, cas=None):
 
 
 def compare(label, formula):
-    fa = []
-    for r in formula:
-        s = set()
-        for n in r["names"]:
-            s |= alt_names(n)
-        fa.append(s)
+    fa = [[alt_names(n) for n in r["names"]] for r in formula]
     items = _split_items(label, fa)
     label["items"] = items
     la = [alt_names(it["text"]) for it in items]
@@ -1046,11 +1094,11 @@ def compare(label, formula):
     for r in results:
         if r["l"] is not None and items[r["l"]].get("edited"):
             r["edited"] = True
-    # ลำดับบนฉลาก: สารที่ ≥1% ต้องเรียงจากมากไปน้อย
-    order = sorted([r for r in results if r["l"] is not None and r["formula"] and r["formula"]["pct"] is not None
-                    and r["formula"]["pct"] >= 1], key=lambda r: r["l"])
+    # ลำดับบนฉลาก: สารที่ ≥1% ต้องเรียงจากมากไปน้อย (สาร <1% เรียงอย่างไรก็ได้ แต่ต้องอยู่หลังสาร ≥1%)
+    order = sorted([r for r in results if r["l"] is not None and r["formula"] and r["formula"]["pct"] is not None],
+                   key=lambda r: r["l"])
     for a, b in zip(order, order[1:]):
-        if b["formula"]["pct"] > a["formula"]["pct"] + 1e-9:
+        if b["formula"]["pct"] >= 1 and b["formula"]["pct"] > a["formula"]["pct"] + 1e-9:
             b["order_warn"] = "บนฉลากอยู่หลัง %s (%.4g%%) แต่ในสูตรมีปริมาณมากกว่า (%.4g%%)" % (
                 a["label_text"], a["formula"]["pct"], b["formula"]["pct"])
     for r in results:  # อยู่บนฉลากแล้วก็บอกไว้ (แสดงได้ ไม่ผิด)
@@ -1447,7 +1495,7 @@ def reg_check(doc, reg):
         it["level"] = ("banned" if any(h["kind"] == "banned" and not h["entry"].get("superseded") and not h.get("conditional") for h in hits)
                        else "restricted" if hits else "guide" if it["guide"] else "ok")
     # คำห้ามใช้ = ชื่อ/ข้อความบนฉลากเท่านั้น — เอกสารสูตร / MSDS / COA ไม่ตรวจ (คำอย่าง Acute, irritate เป็นเนื้อหาปกติของ MSDS)
-    techdoc = re.search(r"safety\s*data\s*sheet|\bMSDS\b|\bSDS\b|certificate\s*of\s*analysis|\bCOA\b|composition", doc.full_text(), re.I)
+    techdoc = re.search(r"safety\s*data\s*sheet|\bMSDS\b|\bSDS\b|certificate\s*of\s*analysis|\bCOA\b|composition\s*(?:/|and|&)\s*information", doc.full_text(), re.I)
     words = check_words(doc, reg.db.get("words", [])) if mode == "label" and not techdoc else []
     summary = {k: sum(1 for i in items if i["level"] == k) for k in ("banned", "restricted", "guide", "ok")}
     summary["words"] = len(words)

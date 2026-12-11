@@ -37,6 +37,62 @@ def main():
                  ("CI 77947", "CI 77947"), ("C13-14 ISOALKANE", "C13-14 ISOALKANE"), ("東京都港区北青山3-5-17", "東京都港区北青山3-5-17")):
         check("ไม่ส่งปริมาณออกเน็ต: " + a, core.no_pct(a) == b, core.no_pct(a))
 
+    # ---- ปริมาณ (%) จากไฟล์สูตร
+    for a, b in (("12.5 %", 12.5), ("5E-05", 0.00005), ("1e-05", 0.00001), ("0,5", 0.5), ("<0.1", 0.1), ("q.s.", None)):
+        check("อ่าน %: " + a, core._clean_pct(a) == b, core._clean_pct(a))
+
+    class _C:
+        def __init__(self, v, f="General"):
+            self.value, self.number_format = v, f
+    check("Excel ช่องรูปแบบ % (0.05 = 5%)", core._clean_pct(core._cell_str(_C(0.05, "0.00%"))) == 5.0, core._cell_str(_C(0.05, "0.00%")))
+    check("Excel เลขเล็กมากไม่กลายเป็น 5%", core._clean_pct(core._cell_str(_C(0.00005))) == 0.00005, core._cell_str(_C(0.00005)))
+    check("Excel เลขเต็ม/ข้อความคงเดิม", (core._cell_str(_C(3)), core._cell_str(_C(" Water ")), core._cell_str(_C(None))) == ("3", "Water", ""))
+
+    # ---- จับคู่ชื่อ ฉลาก ↔ สูตร
+    def cmp(label, formula):
+        lab = {"items": [{"text": t, "marks": [], "pos": i} for i, t in enumerate(label)]}
+        rows = [{"inci": n, "jp": j, "th": "", "cas": [], "pct": p, "names": [x for x in (n, j) if x], "label": n or j, "idx": i}
+                for i, (n, j, p) in enumerate(formula)]
+        return core.compare(lab, rows)
+    st = lambda r: [x["status"] for x in r["results"]]
+    r = cmp(["Caprylic/Capric Glycerides"], [("Caprylic/Capric Triglyceride", "", 5)])
+    check("ชื่อที่มี / ร่วมกันแค่ชิ้นเดียวไม่นับว่าตรง (Caprylic/Capric …)", st(r) != ["ok"], st(r))
+    r = cmp(["(アクリレーツ/メタクリル酸ステアレス-20)コポリマー"], [("", "(アクリレーツ/アクリル酸アルキル(C10-30))クロスポリマー", 0.5)])
+    check("โคพอลิเมอร์ญี่ปุ่นคนละตัวไม่นับว่าตรง", st(r) != ["ok"], st(r))
+    r = cmp(["Aqua (Water)", "Parfum", "Titanium Dioxide", "Vitamin E (Tocopherol)", "BG", "Aqua/Water/Eau"],
+            [("Water", "", None), ("Fragrance (Parfum)", "", None), ("CI 77891 (Titanium Dioxide)", "", None),
+             ("Tocopherol (Vitamin E)", "", None), ("Butylene Glycol", "", None), ("WATER (AQUA)", "", None)])
+    check("ชื่อเรียกอื่นในวงเล็บ / คำพ้อง ยังตรงกัน", st(r) == ["ok"] * 6, st(r))
+    r = cmp(["Glycerin", "Water", "Niacinamide"], [("Water", "", 80), ("Glycerin", "", 0.5), ("Niacinamide", "", 5)])
+    check("ลำดับ: สาร <1% อยู่หน้าสาร ≥1% ต้องเตือน", r["summary"]["order"] == 1 and bool(r["results"][0].get("order_warn")), r["summary"])
+    r = cmp(["Water", "Niacinamide", "Tocopherol", "Glycerin"], [("Water", "", 80), ("Niacinamide", "", 5), ("Tocopherol", "", 0.1), ("Glycerin", "", 0.5)])
+    check("ลำดับ: สาร <1% สลับกันเองไม่เตือน", r["summary"]["order"] == 0, r["summary"])
+
+    # ---- แยกรายการบนฉลาก: เลขตำแหน่ง 1,2- ไม่ใช่ตัวคั่น
+    lc = lambda t, st_, i: core.locant_comma(t, st_, i)
+    check("1,2-Hexanediol ไม่ถูกตัดที่ ,", lc("Water, 1,2-Hexanediol", 6, 8) and not lc("Water, 1,2-Hexanediol", 0, 5))
+    check("PEG-8, 1,2-… ตัดหลัง PEG-8", not lc("PEG-8,1,2-Hexanediol", 0, 5) and lc("PEG-8,1,2-Hexanediol", 6, 7))
+    check("CI 77891, CI 77492 ยังตัดตามปกติ", not lc("CI 77891,CI 77492", 0, 8))
+    import pymupdf, tempfile
+    with tempfile.TemporaryDirectory() as td:
+        pdf = pymupdf.open()
+        pg = pdf.new_page()
+        pg.insert_text((50, 100), "Ingredients: Water, Glycerin, 1,2-Hexanediol, Tocopherol (Vitamin E, natural), CI 77891.", fontsize=8)
+        pg.insert_text((50, 140), "COMPOSITION: see above. ACNE CONTROL CREAM", fontsize=8)
+        fp = os.path.join(td, "label.pdf")
+        pdf.save(fp)
+        doc = core.Doc(fp)
+        lab = core.extract_label(doc)
+        got = [i["text"] for i in lab["items"]]
+        check("ฉลาก: รายการมี 1,2-Hexanediol เป็นชื่อเดียว", got == ["Water", "Glycerin", "1,2-Hexanediol", "Tocopherol (Vitamin E, natural)", "CI 77891"], got)
+        rows = [{"inci": n, "jp": "", "th": "", "cas": [], "pct": None, "names": [n], "label": n, "idx": i}
+                for i, n in enumerate(["Water", "Glycerin", "1,2-Hexanediol", "Tocopherol", "CI 77891"])]
+        r = core.compare(lab, rows)
+        check("ฉลาก: 'Tocopherol (Vitamin E, natural)' ไม่ถูกแยกเป็นชื่อเกิน", st(r) == ["ok"] * 5, [(x["status"], x["label_text"]) for x in r["results"]])
+        reg0 = core.RegDB()
+        rc = core.reg_check(doc, reg0)
+        check("ฉลากที่มีคำว่า Composition ยังตรวจคำห้ามใช้", rc["mode"] == "label" and rc["summary"]["words"] >= 1, rc["summary"])
+
     # ---- ฐานข้อมูล อย.
     with open(os.path.join(ROOT, "data", "regdb.json"), encoding="utf-8") as f:
         raw = f.read()
