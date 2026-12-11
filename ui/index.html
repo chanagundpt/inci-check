@@ -772,7 +772,7 @@ function renderReg(){const r=S.reg;if(!r)return;const s=r.summary;
   $$('#res2 .row[data-w]').forEach(el=>{const i=+el.dataset.w;el.onmouseenter=()=>V.reg.mark(S.reg.words[i].marks,'warn');el.onclick=()=>{if(togglePanel('#det2','w'+i,S.sel2)){S.sel2=null;el.classList.remove('sel');return}selectW(i)}});
 }
 function maxPct(s){const m=String(s||'').match(/(\d+(?:\.\d+)?)\s*%/);return m?parseFloat(m[1]):null}
-function overInfo(it){if(it.pct==null)return null;let lim=[];for(const h of it.hits)if(h.kind==='restricted')for(const u of h.entry.uses){const m=maxPct(u.max);if(m!=null)lim.push(m)}
+function overInfo(it){if(it.pct==null)return null;let lim=[];for(const h of it.hits)if(h.kind==='restricted'&&!h.entry.superseded)for(const u of h.entry.uses){const m=maxPct(u.max);if(m!=null)lim.push(m)}
   if(!lim.length)return null;const mx=Math.max(...lim),mn=Math.min(...lim);return it.pct>mx?'over':it.pct>mn?'maybe':null}
 function overTag(it){const o=overInfo(it);return (o==='over'?'<span class="tag bad">ปริมาณเกินกำหนด</span>':o==='maybe'?'<span class="tag warn">อาจเกินกำหนด (ขึ้นกับประเภทผลิตภัณฑ์)</span>':'')+(it.omit?'<span class="tag info">สารละเว้นบนฉลากญี่ปุ่น</span>':'')}
 function omitDet(it){return it.omit?`<div class="hit guide"><span class="tag info">สารละเว้นบนฉลากญี่ปุ่น</span><div style="margin:6px 0">ถ้าเป็นสารที่ติดมากับวัตถุดิบ (carry-over / สิ่งปน / ผลพลอยได้) และไม่ได้ตั้งใจใส่ ไม่ต้องแสดงบนฉลากญี่ปุ่น — ถ้าตั้งใจใส่ต้องแสดง</div><div class="mini">${esc(it.omit.ref)}</div></div>`:''}
@@ -1002,7 +1002,7 @@ $('#btnExp1').onclick=async()=>{const r=S.cmp;const rows=r.results.map(x=>({stat
   const res=await api.export_report('cmp',{rows,makers:mkExport(['label','formula'])},V.label.view.name+' vs '+V.formula.view.name);if(res.ok)toast('บันทึกแล้ว: '+res.path)};
 $('#btnExp2').onclick=async()=>{const r=S.reg;const rows=r.items.map(it=>({level:LV[it.level][1],name:it.name,jp:it.jp,cas:it.cas.join(', '),pct:it.pct??'',
   hits:it.hits.map(h=>(h.kind==='banned'?'ห้ามใช้ ลำดับ ':'อาจใช้ ลำดับ ')+h.entry.no+' (หน้า '+h.entry.page+')').join('; '),
-  limit:it.hits.filter(h=>h.kind==='restricted').flatMap(h=>h.entry.uses.map(u=>u.area+': '+u.max)).join(' | '),
+  limit:it.hits.filter(h=>h.kind==='restricted'&&!h.entry.superseded).flatMap(h=>h.entry.uses.map(u=>u.area+': '+u.max)).join(' | '),
   cosing:it._cos?(it._cos.status==='exact'?'ตรง':it._cos.status==='error'?'':'ไม่ตรง: '+(it._cos.suggestions||[]).slice(0,2).map(s=>s.inci).join(', ')):'',
   guide:it.guide.map(g=>'หน้า '+g.page).join(', '),
   conds:[it.propellant?'ก๊าซขับดัน (ผลิตภัณฑ์อัดแก๊ส)':'',...(it.conds||[]).map(k=>{const c=(r.conds||[]).find(c=>c.key===k);return (c?c.title:k)+((it.cond_maybe||[]).includes(k)?' (ถ้าเป็นเกรดนาโน)':'')})].filter(Boolean).join('; ')}));
