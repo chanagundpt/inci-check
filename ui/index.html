@@ -301,10 +301,13 @@ button,input,select,textarea{font-family:inherit}
 body::before{background:radial-gradient(circle,rgba(84,120,176,.55) 0%,rgba(84,120,176,0) 68%)}
 body::after{background:radial-gradient(circle,rgba(70,96,160,.45) 0%,rgba(70,96,160,0) 68%)}
 /* แถบเมนู / แถบบน / แถบล่าง: กระจกน้ำเงินเข้ม */
-.app>header,.app>footer{background:linear-gradient(180deg,rgba(19,34,58,.94),rgba(27,45,72,.90));border:1px solid rgba(255,255,255,.08);
+.app>header,.app>footer,body>header{background:linear-gradient(180deg,rgba(19,34,58,.94),rgba(27,45,72,.90));border:1px solid rgba(255,255,255,.08);
   box-shadow:0 18px 40px rgba(12,22,40,.28),0 1px 0 rgba(255,255,255,.08) inset;color:rgba(228,236,246,.72)}
-.app>header .logo{color:#F2F6FB;font-weight:600;letter-spacing:.04em}
-.app>header .logo b{color:rgba(228,236,246,.6);font-weight:400}
+.app>header .logo,body>header .logo{color:#F2F6FB;font-weight:600;letter-spacing:.04em}
+/* หัวรายงานส่งต่อ (body>header) ใช้แถบน้ำเงินเข้มแบบเดียวกัน */
+body>header{color:#F2F6FB;border-radius:0 0 18px 18px}
+body>header .meta2,body>header .mini{color:rgba(228,236,246,.66)!important}
+.app>header .logo b,body>header .logo b{color:rgba(228,236,246,.6);font-weight:400}
 .app>header .logo svg{stroke:#DCE6F2;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);box-shadow:none}
 .app>header .tab{color:rgba(228,236,246,.72);font-weight:500}
 .app>header .tab:hover{background:rgba(255,255,255,.07);color:#fff}
@@ -759,7 +762,7 @@ function cosHtml(c,name){if(!c)return'';
   return `<div><span class="tag ${c.status==='differs'?'near':'bad'}">${c.status==='differs'?'ชื่อไม่ตรงกับ CosIng':'ไม่พบใน CosIng'}</span></div>${sug?'<div class="mini" style="margin:4px 0">ชื่อที่ใกล้เคียงใน CosIng:</div>'+sug:''}`}
 
 /* ---------------- TAB 2 regulation ---------------- */
-const LV={banned:['!','ห้ามใช้','bad'],restricted:['⚠','วัตถุที่อาจใช้ (มีเงื่อนไข)','warn'],guide:['i','มีในหลักเกณฑ์ อย.','info'],ok:['✓','ไม่พบในบัญชี','ok']};
+const LV={banned:['!','ห้ามใช้','bad'],restricted:['⚠','วัตถุที่อาจใช้ (มีเงื่อนไข)','warn'],guide:['i','มีในหลักเกณฑ์ อย.','info'],ok:['✓','ผ่าน — ไม่พบในบัญชีห้ามใช้ / มีเงื่อนไข','ok']};
 const COND={aerosol:['สเปรย์อัดแก๊ส','ไม่ใช่สเปรย์อัดแก๊ส'],spray:['สเปรย์/ฉีดพ่น','ไม่ใช่สเปรย์'],child3:['เด็ก < 3 ปี','ห้ามใช้ในเด็ก < 3 ปี'],child10:['เด็ก < 10 ปี','ห้ามใช้ในเด็ก < 10 ปี'],purpose:['วัตถุประสงค์','ต้องแสดงวัตถุประสงค์'],amount:['ปริมาณ','ต้องแจ้งปริมาณ']};
 function condCards(r){const out=[],gas=r.gas&&r.gas.props||[],by=k=>(r.conds||[]).find(c=>c.key===k),aer=by('aerosol'),spr=by('spray');
   const nm=is=>is.map(i=>r.items[i].name).join(', ');

@@ -23,6 +23,17 @@ def sweep_drop(days=1):
         pass
 
 
+def embed_fonts(html):
+    """รายงานส่งต่อเป็นไฟล์เดียว: ฝังฟอนต์จาก ui/fonts แทนลิงก์ relative (เครื่องที่เปิดไม่มีโฟลเดอร์ fonts)"""
+    def one(mt):
+        p = os.path.join(core.BASE, "ui", "fonts", mt.group(1))
+        if not os.path.isfile(p):
+            return mt.group(0)
+        with open(p, "rb") as f:
+            return 'url("data:font/ttf;base64,' + base64.b64encode(f.read()).decode() + '")'
+    return re.sub(r'url\("fonts/([\w.-]+\.ttf)"\)', one, html)
+
+
 class Api:
     def __init__(self):
         self._window = None
@@ -188,7 +199,7 @@ class Api:
         if not p.lower().endswith((".html", ".htm")):
             p += ".html"
         with open(p, "w", encoding="utf-8") as f:
-            f.write(html)
+            f.write(embed_fonts(html))
         return {"ok": True, "path": p}
 
     # ------------------------------------------------ CosIng / web
@@ -287,7 +298,7 @@ class Api:
             ws.append([h for h, _ in heads])
             for c in ws[2]:
                 c.font = Font(bold=True, color="FFFFFF")
-                c.fill = PatternFill("solid", fgColor="1F2937")
+                c.fill = PatternFill("solid", fgColor="13223A")
             for r in rows:
                 ws.append([r.get(k, "") for _, k in heads])
             for i, (h, _) in enumerate(heads):
