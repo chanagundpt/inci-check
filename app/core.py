@@ -5,7 +5,7 @@ import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.4.2"
+VERSION = "1.5.0"
 
 _SSL = None
 
@@ -559,16 +559,27 @@ def _numbered_list(doc):
                            and abs((l["box"][1] + l["box"][3]) / 2 - cy) <= h * 0.55), key=lambda l: l["box"][0])
             if not same:
                 continue
-            name = same[0]["text"].strip()
+            # ชื่อยาวที่ตัดขึ้นบรรทัดใหม่ในช่องเดียวกัน: ขอบซ้ายตรงกัน อักษรชนิดเดียวกัน และอยู่ชิดกันแนวตั้ง
+            cjk0, x0 = has_cjk(same[0]["text"]), same[0]["box"][0]
+            col = [l for l in frags if l is not n and abs(l["box"][0] - x0) <= 2 and has_cjk(l["text"]) == cjk0]
+            parts, grew = [l for l in same if l in col], True
+            while grew:
+                top, bot = min(l["box"][1] for l in parts), max(l["box"][3] for l in parts)
+                add = [l for l in col if l not in parts and (-h * 0.2 <= l["box"][1] - bot <= h * 0.4 or -h * 0.2 <= top - l["box"][3] <= h * 0.4)]
+                parts += add
+                grew = bool(add)
+            parts.sort(key=lambda l: l["box"][1])
+            same = [l for l in same if l not in parts]
+            name = " ".join(l["text"].strip() for l in parts)
             if len(re.sub(r"[\W\d_]", "", name)) < 2 or len(name) > 90:
                 continue
-            rest = " ".join(l["text"] for l in same[1:])
+            rest = " ".join(l["text"] for l in same)
             pm = re.search(r"\d+(?:\.\d+)?\s*[%％]", rest)
             out.append({"inci": "" if has_cjk(name) else name, "jp": name if has_cjk(name) else "", "th": "",
                         "cas": CAS_RE.findall(rest), "cas_text": " ".join(CAS_RE.findall(rest)),
                         "pct": _clean_pct(pm.group()) if pm else None, "func": "",
-                        "marks": {"jp" if has_cjk(name) else "inci": [mark(pi, same[0]["box"])]},
-                        "row_marks": [mark(pi, union([nb] + [l["box"] for l in same]))]})
+                        "marks": {"jp" if has_cjk(name) else "inci": [mark(pi, l["box"]) for l in parts]},
+                        "row_marks": [mark(pi, union([nb] + [l["box"] for l in parts + same]))]})
             want += 1
     # หัวข้อเอกสารแบบมีเลขข้อ ("1 Product name:") ไม่ใช่รายการสาร
     if len(out) < 8 or sum(1 for r in out if re.search(r"[:：]", r["inci"] + r["jp"])) > len(out) * 0.2:

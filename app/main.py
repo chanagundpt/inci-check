@@ -360,7 +360,7 @@ def main():
     api = Api()
     ui = os.path.join(core.BASE, "ui", "index.html")
     win = webview.create_window("2NK INCI Check", ui, js_api=api, width=1500, height=920, min_size=(1100, 680),
-                                background_color="#0F1115", text_select=True)
+                                background_color="#E6EEF7", text_select=True)
     api._window = win
     if "--selftest" in sys.argv:
         out = sys.argv[sys.argv.index("--selftest") + 1]

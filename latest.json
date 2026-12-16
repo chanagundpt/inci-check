@@ -1,8 +1,8 @@
 {
-  "app": "1.4.2",
-  "app_url": "https://github.com/chanagundpt/inci-check/releases/download/v1.4.2/2NK-INCI-Check.exe",
+  "app": "1.5.0",
+  "app_url": "https://github.com/chanagundpt/inci-check/releases/download/v1.5.0/2NK-INCI-Check.exe",
   "db": "2026-12-04",
   "db_url": "https://raw.githubusercontent.com/chanagundpt/inci-check/main/data/regdb.json",
   "files": {},
-  "notes": "แก้ Cosing เชื่อมต่อไม่ได้ (ใบรับรอง HTTPS)"
+  "notes": "ธีมใหม่ Frost Glass โทนเย็น · อ่านชื่อสารที่ขึ้นบรรทัดใหม่ครบ · รายการไม่ขยับตอนโหลด CosIng"
 }
