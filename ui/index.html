@@ -282,6 +282,51 @@ footer{background:var(--panel);border:1px solid rgba(255,255,255,.75);backdrop-f
   .rp>.card{animation:rise .6s var(--ease) backwards}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ================= Midnight Frost — เรียบ หรู เข้มขึ้น (ทับ Frost Glass) + ฟอนต์ IBM Plex Sans Thai (OFL, ui/fonts) ================= */
+@font-face{font-family:"IBM Plex Sans Thai";src:url("fonts/IBMPlexSansThai-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"IBM Plex Sans Thai";src:url("fonts/IBMPlexSansThai-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+@font-face{font-family:"IBM Plex Sans Thai";src:url("fonts/IBMPlexSansThai-SemiBold.ttf") format("truetype");font-weight:600 700;font-display:swap}
+:root{
+  --navy:#13223A; --navy2:#24395C;
+  --bg:#D2DBE7; --panel:rgba(255,255,255,.68); --panel2:rgba(255,255,255,.90);
+  --line:rgba(19,34,58,.10); --line2:rgba(19,34,58,.20);
+  --text:#0F1B2D; --muted:#46566C; --dim:#76859A;
+  --accent:#1F4E8C; --accent2:#3C6FA8; --accent-bg:#DDE6F2;
+  --ok:#0B7349; --warn:#935700; --bad:#AE2633; --info:#4A3BB0; --near:#A9440A;
+  --sh:0 14px 34px rgba(19,34,58,.12),0 1px 0 rgba(255,255,255,.9) inset;
+}
+html,body{font-family:"IBM Plex Sans Thai","Segoe UI","Leelawadee UI","Yu Gothic UI","Meiryo",sans-serif;font-size:13.5px;letter-spacing:0;
+  background:linear-gradient(160deg,#C6D2E2 0%,#D7DFEA 48%,#C8D1E1 100%) fixed;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font-family:inherit}
+body::before{background:radial-gradient(circle,rgba(84,120,176,.55) 0%,rgba(84,120,176,0) 68%)}
+body::after{background:radial-gradient(circle,rgba(70,96,160,.45) 0%,rgba(70,96,160,0) 68%)}
+/* แถบเมนู / แถบบน / แถบล่าง: กระจกน้ำเงินเข้ม */
+.app>header,.app>footer{background:linear-gradient(180deg,rgba(19,34,58,.94),rgba(27,45,72,.90));border:1px solid rgba(255,255,255,.08);
+  box-shadow:0 18px 40px rgba(12,22,40,.28),0 1px 0 rgba(255,255,255,.08) inset;color:rgba(228,236,246,.72)}
+.app>header .logo{color:#F2F6FB;font-weight:600;letter-spacing:.04em}
+.app>header .logo b{color:rgba(228,236,246,.6);font-weight:400}
+.app>header .logo svg{stroke:#DCE6F2;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);box-shadow:none}
+.app>header .tab{color:rgba(228,236,246,.72);font-weight:500}
+.app>header .tab:hover{background:rgba(255,255,255,.07);color:#fff}
+.app>header .tab.on,.app>header .tab.on:hover{color:var(--navy)}
+.app .tabpill{background:linear-gradient(135deg,#F7F9FC,#DFE7F1);border:0;border-radius:12px;box-shadow:0 8px 20px rgba(0,0,0,.28)}
+.app>header .net{color:rgba(228,236,246,.75);background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.10)}
+.app>footer,.app>footer *{color:rgba(228,236,246,.62)}
+/* การ์ด: ขาวนวล เส้นบาง หัวข้อสีน้ำเงินเข้ม */
+.card{border-color:rgba(255,255,255,.85)}
+.card>.hd{color:var(--navy);font-weight:600;letter-spacing:.01em}
+button{font-weight:500}
+button:hover{color:var(--navy);border-color:var(--navy2)}
+button.primary{background:linear-gradient(135deg,var(--navy),var(--navy2));box-shadow:0 8px 18px rgba(19,34,58,.28)}
+button.primary:hover{box-shadow:0 10px 24px rgba(19,34,58,.36)}
+input:focus{border-color:var(--navy2);box-shadow:0 0 0 4px rgba(31,78,140,.14)}
+.chip.on{border-color:var(--navy2)}
+.app .chippill{border-color:var(--navy2);box-shadow:0 4px 12px rgba(19,34,58,.14)}
+.row.sel{background:#E3EAF4;box-shadow:inset 3px 0 0 var(--navy)}
+.qa-q{background:linear-gradient(135deg,var(--navy),var(--navy2))}
+.bar i{background:linear-gradient(90deg,var(--navy2),var(--accent2))}
+.toast{background:rgba(19,34,58,.95)}
+.stat .v,.num,td{font-variant-numeric:tabular-nums}
 </style>
 <!-- Motion + equal control heights only (no colour / layout identity changes). A separate <style> on purpose:
      the shareable HTML report copies only the first <style>, so it stays exactly as before. -->

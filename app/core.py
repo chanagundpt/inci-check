@@ -5,7 +5,7 @@ import pymupdf
 from rapidfuzz import fuzz
 
 APP_NAME = "2NK INCI Check"
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 
 _SSL = None
 
